@@ -14,10 +14,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,46 +28,41 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.work.*
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 private val ComponentActivity.dataStore by preferencesDataStore(name = "objectif_richesse")
-private val TITRE_KEY = stringPreferencesKey("titre_personnel")
-private val OBJECTIF_KEY = stringPreferencesKey("objectif_personnel")
+private val NOTIFICATIONS_KEY = booleanPreferencesKey("notifications_actives")
 private val Nuit = Color(0xFF101A2B)
-private val NuitClaire = Color(0xFF1B2A41)
 private val Or = Color(0xFFE6B85C)
 private val Creme = Color(0xFFF4F0E7)
 private val TexteSecondaire = Color(0xFFB7C1CF)
 
 class MainActivity : ComponentActivity() {
     private val demandeNotification = registerForActivityResult(ActivityResultContracts.RequestPermission()) { autorise ->
-        if (autorise) programmerNotifications()
+        if (autorise) enregistrerActivationNotifications()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            val titre by dataStore.data.map { it[TITRE_KEY] ?: "Mon cap, ma progression" }.collectAsState(initial = "Mon cap, ma progression")
-            val objectif by dataStore.data.map { it[OBJECTIF_KEY] ?: "" }.collectAsState(initial = "")
-            val scope = rememberCoroutineScope()
+            val notificationsActives by dataStore.data
+                .map { preferences -> preferences[NOTIFICATIONS_KEY] ?: false }
+                .collectAsState(initial = false)
             MaterialTheme(colorScheme = darkColorScheme(
-                background = Nuit, surface = NuitClaire, primary = Or,
+                background = Nuit, surface = Color(0xFF1B2A41), primary = Or,
                 onPrimary = Nuit, onBackground = Creme, onSurface = Creme
             )) {
                 EcranAccueil(
-                    titre = titre,
-                    objectif = objectif,
-                    enregistrerTitre = { valeur -> scope.launch { dataStore.edit { it[TITRE_KEY] = valeur } } },
-                    enregistrerObjectif = { valeur -> scope.launch { dataStore.edit { it[OBJECTIF_KEY] = valeur } } },
+                    notificationsActives = notificationsActives,
                     activerNotifications = { demanderAutorisationNotifications() },
-                    desactiverNotifications = { WorkManager.getInstance(this).cancelUniqueWork("citation_quotidienne") }
+                    desactiverNotifications = { supprimerNotifications() }
                 )
             }
         }
@@ -80,7 +74,21 @@ class MainActivity : ComponentActivity() {
         ) {
             demandeNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
+            enregistrerActivationNotifications()
+        }
+    }
+
+    private fun enregistrerActivationNotifications() {
+        lifecycleScope.launch {
+            dataStore.edit { it[NOTIFICATIONS_KEY] = true }
             programmerNotifications()
+        }
+    }
+
+    private fun supprimerNotifications() {
+        lifecycleScope.launch {
+            dataStore.edit { it[NOTIFICATIONS_KEY] = false }
+            WorkManager.getInstance(this@MainActivity).cancelUniqueWork("citation_quotidienne")
         }
     }
 
@@ -105,125 +113,155 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun EcranAccueil(
-    titre: String,
-    objectif: String,
-    enregistrerTitre: (String) -> Unit,
-    enregistrerObjectif: (String) -> Unit,
+    notificationsActives: Boolean,
     activerNotifications: () -> Unit,
     desactiverNotifications: () -> Unit
 ) {
-    var modifierTitre by remember { mutableStateOf(false) }
-    var modifierObjectif by remember { mutableStateOf(false) }
-    var saisieTitre by remember(titre) { mutableStateOf(titre) }
-    var saisieObjectif by remember(objectif) { mutableStateOf(objectif) }
-    var notificationsActives by remember { mutableStateOf(false) }
-    var indexCitation by remember {
-        mutableIntStateOf(Calendar.getInstance().get(Calendar.DAY_OF_YEAR) % BibliothequeReflexions.toutes.size)
-    }
+    var ouvrirParametres by remember { mutableStateOf(false) }
+    val indexCitation = Math.floorMod(LocalDate.now().toEpochDay(), BibliothequeReflexions.toutes.size.toLong()).toInt()
     val citation = BibliothequeReflexions.toutes[indexCitation]
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Nuit, Color(0xFF172943), Nuit)))) {
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Nuit, Color(0xFF172943), Nuit))
+        )
+    ) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 26.dp),
-            horizontalAlignment = Alignment.Start
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(42.dp).background(Or.copy(alpha = 0.14f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Savings, contentDescription = null, tint = Or)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(44.dp).background(Or.copy(alpha = 0.14f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Lightbulb, contentDescription = null, tint = Or, modifier = Modifier.size(25.dp))
                 }
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("OBJECTIF", color = TexteSecondaire, fontSize = 11.sp, letterSpacing = 2.sp)
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("OBJECTIF", color = TexteSecondaire, fontSize = 10.sp, letterSpacing = 2.sp)
                     Text("RICHESSE", color = Creme, fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = 2.sp)
                 }
-                Spacer(Modifier.weight(1f))
-                Text("V 1.1", color = TexteSecondaire, fontSize = 11.sp)
-            }
-
-            Spacer(Modifier.height(38.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(titre, color = Or, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
-                IconButton(onClick = { saisieTitre = titre; modifierTitre = true }) {
-                    Icon(Icons.Default.Edit, contentDescription = "Modifier le titre", tint = Or)
+                IconButton(onClick = { ouvrirParametres = true }) {
+                    Icon(Icons.Default.Settings, contentDescription = "Paramètres", tint = TexteSecondaire)
                 }
             }
-            Text("Avancer avec méthode, discipline et lucidité.", color = Creme, fontSize = 30.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(26.dp))
 
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF20334D)), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp)) {
-                    Text("MON OBJECTIF", color = Or, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                    Spacer(Modifier.height(12.dp))
-                    Text(if (objectif.isBlank()) "Quel objectif veux-tu atteindre ?" else objectif, color = Creme, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(16.dp))
-                    Button(onClick = { saisieObjectif = objectif; modifierObjectif = true }, colors = ButtonDefaults.buttonColors(containerColor = Or, contentColor = Nuit), modifier = Modifier.fillMaxWidth()) {
-                        Text(if (objectif.isBlank()) "Définir mon objectif" else "Modifier mon objectif")
+            Spacer(Modifier.height(46.dp))
+            Text(
+                "TOI AUSSI, TU PEUX\nDEVENIR RICHE",
+                color = Or,
+                fontSize = 29.sp,
+                lineHeight = 36.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Avance avec rigueur.",
+                color = Creme,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(Modifier.height(38.dp))
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A)),
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(horizontal = 21.dp, vertical = 24.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Lightbulb, contentDescription = null, tint = Or)
+                        Spacer(Modifier.width(9.dp))
+                        Text(
+                            "LA CITATION DU JOUR",
+                            color = Or,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp
+                        )
                     }
+                    Spacer(Modifier.height(20.dp))
+                    Text(
+                        "« " + citation.texte + " »",
+                        color = Creme,
+                        fontSize = 19.sp,
+                        lineHeight = 29.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(22.dp))
+                    HorizontalDivider(color = Creme.copy(alpha = 0.12f))
+                    Spacer(Modifier.height(15.dp))
+                    Text(citation.type + " : " + citation.source, color = TexteSecondaire, fontSize = 12.sp, lineHeight = 18.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(citation.auteur, color = Or, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
 
             Spacer(Modifier.height(20.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A)), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Lightbulb, contentDescription = null, tint = Or)
-                        Spacer(Modifier.width(9.dp))
-                        Text("LA RÉFLEXION DU JOUR", color = Or, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text("« " + citation.texte + " »", color = Creme, fontSize = 16.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.height(14.dp))
-                    Text(citation.type + " : " + citation.source, color = TexteSecondaire, fontSize = 12.sp)
-                    Text(citation.auteur, color = Or, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(12.dp))
-                    TextButton(onClick = { indexCitation = (indexCitation + 1) % BibliothequeReflexions.toutes.size }) {
-                        Text("Voir une autre réflexion", color = Or)
-                    }
+            if (!notificationsActives) {
+                OutlinedButton(
+                    onClick = activerNotifications,
+                    shape = RoundedCornerShape(14.dp),
+                    border = ButtonDefaults.outlinedButtonBorder.copy(brush = Brush.horizontalGradient(listOf(Or, Or))),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Notifications, contentDescription = null, tint = Or)
+                    Spacer(Modifier.width(9.dp))
+                    Text("Activer le rappel quotidien · 08 h 00", color = Creme)
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Notifications, contentDescription = null, tint = Or, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("Rappel quotidien activé · 08 h 00", color = TexteSecondaire, fontSize = 12.sp)
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF20334D)), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Notifications, contentDescription = null, tint = Or)
-                        Spacer(Modifier.width(8.dp))
-                        Text("RAPPEL QUOTIDIEN · 08 H 00", color = Or, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text("Reçois une réflexion chaque matin. La notification peut être légèrement retardée par Android selon les réglages de batterie.", color = TexteSecondaire, fontSize = 12.sp, lineHeight = 18.sp)
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { notificationsActives = true; activerNotifications() }, colors = ButtonDefaults.buttonColors(containerColor = Or, contentColor = Nuit), modifier = Modifier.weight(1f)) {
-                            Text("Activer")
-                        }
-                        OutlinedButton(onClick = { notificationsActives = false; desactiverNotifications(); }, modifier = Modifier.weight(1f)) {
-                            Text("Désactiver", color = Creme)
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(22.dp))
-            Text("Les réflexions inspirées de livres sont reformulées : elles ne sont pas présentées comme des citations mot à mot.", color = TexteSecondaire, fontSize = 11.sp, lineHeight = 17.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(28.dp))
+            Text(
+                "Une pensée chaque jour. De la discipline dans tes actions. De la patience dans tes projets.",
+                color = TexteSecondaire,
+                fontSize = 12.sp,
+                lineHeight = 19.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 
-    if (modifierTitre) {
+    if (ouvrirParametres) {
         AlertDialog(
-            onDismissRequest = { modifierTitre = false },
-            title = { Text("Personnaliser le titre") },
-            text = { OutlinedTextField(value = saisieTitre, onValueChange = { saisieTitre = it }, label = { Text("Titre de l'accueil") }, singleLine = true) },
-            confirmButton = { TextButton(onClick = { enregistrerTitre(saisieTitre.trim().ifBlank { "Mon cap, ma progression" }); modifierTitre = false }) { Text("Enregistrer") } },
-            dismissButton = { TextButton(onClick = { modifierTitre = false }) { Text("Annuler") } }
-        )
-    }
-    if (modifierObjectif) {
-        AlertDialog(
-            onDismissRequest = { modifierObjectif = false },
-            title = { Text("Mon objectif") },
-            text = { OutlinedTextField(value = saisieObjectif, onValueChange = { saisieObjectif = it }, label = { Text("Décris ton objectif") }, minLines = 2) },
-            confirmButton = { TextButton(onClick = { enregistrerObjectif(saisieObjectif.trim()); modifierObjectif = false }) { Text("Enregistrer") } },
-            dismissButton = { TextButton(onClick = { modifierObjectif = false }) { Text("Annuler") } }
+            onDismissRequest = { ouvrirParametres = false },
+            title = { Text("Paramètres") },
+            text = {
+                Column {
+                    Text("Notification quotidienne", fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (notificationsActives) "Le rappel quotidien est activé pour 08 h 00."
+                        else "Le rappel quotidien est désactivé.",
+                        color = TexteSecondaire
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Recevoir la citation du jour", modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = notificationsActives,
+                            onCheckedChange = { active ->
+                                if (active) activerNotifications() else desactiverNotifications()
+                            }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { ouvrirParametres = false }) { Text("Fermer") }
+            }
         )
     }
 }

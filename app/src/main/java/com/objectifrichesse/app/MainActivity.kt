@@ -345,7 +345,7 @@ private fun EcranAccueil(
                         Icon(Icons.Default.Lightbulb, contentDescription = null, tint = Or)
                         Spacer(Modifier.width(9.dp))
                         Text(
-                            "LA CITATION DU JOUR",
+                            "LA RÉFLEXION DU JOUR",
                             color = Or,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -354,7 +354,7 @@ private fun EcranAccueil(
                     }
                     Spacer(Modifier.height(20.dp))
                     Text(
-                        "« " + citation.texte + " »",
+                        citation.texte,
                         color = Creme,
                         fontSize = 19.sp,
                         lineHeight = 29.sp,
@@ -371,11 +371,11 @@ private fun EcranAccueil(
 
             Spacer(Modifier.height(18.dp))
             OutlinedButton(onClick = { afficherBibliotheque = !afficherBibliotheque }, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, Or), shape = RoundedCornerShape(14.dp)) {
-                Text(if (afficherBibliotheque) "Masquer la bibliothèque" else "Explorer la bibliothèque")
+                Text(if (afficherBibliotheque) "Masquer les réflexions" else "Explorer les réflexions")
             }
             if (afficherBibliotheque) {
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(value = rechercheBibliotheque, onValueChange = { rechercheBibliotheque = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Rechercher une réflexion, un thème ou un auteur") }, singleLine = true)
+                OutlinedTextField(value = rechercheBibliotheque, onValueChange = { rechercheBibliotheque = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Rechercher un texte, un thème ou un auteur") }, singleLine = true)
                 Spacer(Modifier.height(8.dp))
                 Text("${resultatsBibliotheque.size} réflexion(s)", color = TexteSecondaire, fontSize = 12.sp)
                 resultatsBibliotheque.forEach { element ->
@@ -435,7 +435,7 @@ private fun EcranAccueil(
                         Modifier.fillMaxWidth().padding(top = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Recevoir la citation du jour", modifier = Modifier.weight(1f))
+                        Text("Recevoir la réflexion du jour", modifier = Modifier.weight(1f))
                         Switch(
                             checked = notificationsActives,
                             onCheckedChange = { active ->

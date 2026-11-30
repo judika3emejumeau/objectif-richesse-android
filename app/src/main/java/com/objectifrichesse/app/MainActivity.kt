@@ -224,6 +224,51 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+private fun EcranConsentement(accepter: () -> Unit) {
+    var basDuTexteLu by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxSize()
+            .background(Nuit)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 28.dp),
+        horizontalAlignment = Alignment.Start
+    ) {
+        Text("OBJECTIF RICHESSE", color = Or, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        Spacer(Modifier.height(24.dp))
+        Text("Conditions d’utilisation et confidentialité", color = Creme, fontSize = 25.sp, fontWeight = FontWeight.Bold, lineHeight = 31.sp)
+        Spacer(Modifier.height(18.dp))
+        Text("Avant d’utiliser l’application, prends connaissance des informations suivantes.", color = TexteSecondaire, fontSize = 14.sp)
+        Spacer(Modifier.height(20.dp))
+        Text("1. Nature du contenu", color = Or, fontWeight = FontWeight.SemiBold)
+        Text("Objectif Richesse propose des réflexions éducatives sur l’organisation financière, l’apprentissage et la discipline. Ces contenus ne constituent ni un conseil financier personnalisé, ni une promesse de gain, ni une recommandation d’investissement.", color = Creme, fontSize = 14.sp, lineHeight = 21.sp)
+        Spacer(Modifier.height(16.dp))
+        Text("2. Utilisation de l’application", color = Or, fontWeight = FontWeight.SemiBold)
+        Text("Tu restes responsable de tes décisions financières. Vérifie les informations importantes auprès de sources fiables et ne prends pas de risque que tu ne comprends pas.", color = Creme, fontSize = 14.sp, lineHeight = 21.sp)
+        Spacer(Modifier.height(16.dp))
+        Text("3. Données et confidentialité", color = Or, fontWeight = FontWeight.SemiBold)
+        Text("Cette version ne demande pas de compte et ne collecte pas de profil personnel. Tes préférences, notamment l’activation et l’heure des notifications, sont conservées localement sur ton téléphone. La vérification des mises à jour contacte GitHub pour récupérer les informations de version et le fichier APK. Les notifications sont facultatives et peuvent être désactivées dans les paramètres.", color = Creme, fontSize = 14.sp, lineHeight = 21.sp)
+        Spacer(Modifier.height(16.dp))
+        Text("4. Mises à jour et disponibilité", color = Or, fontWeight = FontWeight.SemiBold)
+        Text("L’application peut être modifiée ou mise à jour. L’installation d’une mise à jour téléchargée nécessite ta confirmation dans Android. Une connexion Internet est nécessaire pour vérifier et télécharger les versions.", color = Creme, fontSize = 14.sp, lineHeight = 21.sp)
+        Spacer(Modifier.height(20.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = basDuTexteLu, onCheckedChange = { basDuTexteLu = it })
+            Text("J’ai lu et j’accepte ces conditions.", color = Creme, fontSize = 13.sp)
+        }
+        Button(
+            onClick = accepter,
+            enabled = basDuTexteLu,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Or, contentColor = Nuit)
+        ) {
+            Text("Continuer", fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("Tu peux consulter ces informations avant d’utiliser les fonctions principales de l’application.", color = TexteSecondaire, fontSize = 11.sp)
+    }
+}
+
+@Composable
 private fun EcranAccueil(
     notificationsActives: Boolean,
     activerNotifications: () -> Unit,

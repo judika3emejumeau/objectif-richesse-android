@@ -33,6 +33,27 @@ object BibliothequeReflexions {
         Reflexion("Choisis une priorité importante aujourd’hui et termine-la avant de multiplier les projets.", "Réflexion sur la concentration", "Équipe Objectif Richesse"),
         Reflexion("La patience financière consiste aussi à refuser les occasions trop belles pour être vraies.", "Réflexion sur la prudence", "Équipe Objectif Richesse"),
         Reflexion("Un objectif précis, une échéance réaliste et un suivi régulier rendent le progrès visible.", "Réflexion sur les objectifs", "Équipe Objectif Richesse"),
-        Reflexion("La confiance se construit en tenant les engagements que tu prends envers toi-même.", "Réflexion sur la discipline", "Équipe Objectif Richesse")
+        Reflexion("La confiance se construit en tenant les engagements que tu prends envers toi-même.", "Réflexion sur la discipline", "Équipe Objectif Richesse"),
+
+        Reflexion("Note tes dépenses pendant un mois : les chiffres réels sont plus utiles que les impressions.", "Réflexion sur le budget", "Équipe Objectif Richesse"),
+        Reflexion("Sépare l’argent destiné aux besoins essentiels de celui réservé aux envies.", "Réflexion sur les priorités", "Équipe Objectif Richesse"),
+        Reflexion("Un petit fonds d’urgence peut éviter qu’un imprévu devienne une dette difficile à rembourser.", "Réflexion sur la sécurité financière", "Équipe Objectif Richesse"),
+        Reflexion("Avant un achat important, compare plusieurs offres et vérifie la qualité du produit.", "Réflexion sur la consommation", "Équipe Objectif Richesse"),
+        Reflexion("Ne prête pas une somme que tu ne peux pas te permettre de perdre.", "Réflexion sur la prudence", "Équipe Objectif Richesse"),
+        Reflexion("Apprends à expliquer clairement ce que tu sais faire : une compétence doit aussi être visible.", "Réflexion sur les compétences", "Équipe Objectif Richesse"),
+        Reflexion("Demande conseil à des personnes expérimentées, puis vérifie leurs recommandations.", "Réflexion sur l’apprentissage", "Équipe Objectif Richesse"),
+        Reflexion("Un projet devient plus facile à piloter lorsque tu connais son coût, son délai et son résultat attendu.", "Réflexion sur les projets", "Équipe Objectif Richesse"),
+        Reflexion("Évite de financer une dépense quotidienne par un crédit coûteux.", "Réflexion sur l’endettement", "Équipe Objectif Richesse"),
+        Reflexion("Lis les conditions avant de signer : les frais et pénalités comptent autant que le montant annoncé.", "Réflexion sur les contrats", "Équipe Objectif Richesse"),
+        Reflexion("Fixe une limite à tes dépenses variables avant le début du mois.", "Réflexion sur le budget", "Équipe Objectif Richesse"),
+        Reflexion("Une activité rentable doit couvrir ses coûts et dégager une marge durable.", "Réflexion sur l’entrepreneuriat", "Équipe Objectif Richesse"),
+        Reflexion("Écoute les besoins des clients avant de décider quoi vendre ou quel service proposer.", "Réflexion sur le commerce", "Équipe Objectif Richesse"),
+        Reflexion("Teste une idée à petite échelle avant d’y consacrer toutes tes économies.", "Réflexion sur les projets", "Équipe Objectif Richesse"),
+        Reflexion("Garde une trace des ventes, des achats et des dettes de ton activité.", "Réflexion sur la gestion", "Équipe Objectif Richesse"),
+        Reflexion("Ne confonds pas le chiffre d’affaires de ton activité avec le bénéfice réellement disponible.", "Réflexion sur la gestion", "Équipe Objectif Richesse"),
+        Reflexion("Une promesse de rendement garanti très élevé mérite une vérification approfondie.", "Réflexion sur les arnaques", "Équipe Objectif Richesse"),
+        Reflexion("Protège tes codes, tes mots de passe et les informations de tes comptes financiers.", "Réflexion sur la sécurité numérique", "Équipe Objectif Richesse"),
+        Reflexion("Prends le temps de comprendre un placement avant d’y engager ton argent.", "Réflexion sur l’investissement", "Équipe Objectif Richesse"),
+        Reflexion("Mesure tes progrès chaque semaine avec un indicateur simple et vérifiable.", "Réflexion sur les objectifs", "Équipe Objectif Richesse")
     )
 }

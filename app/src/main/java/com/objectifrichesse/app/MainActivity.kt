@@ -1,6 +1,13 @@
 package com.objectifrichesse.app
 
 import android.Manifest
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -47,13 +54,33 @@ private val Creme = Color(0xFFF4F0E7)
 private val TexteSecondaire = Color(0xFFB7C1CF)
 
 class MainActivity : ComponentActivity() {
+    private var identifiantTelechargement = -1L
+    private var uriApkTelecharge: Uri? = null
+
+    private val receptionTelechargement = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
+            val identifiant = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+            if (identifiant != identifiantTelechargement) return
+            uriApkTelecharge = GestionMisesAJour.uriTelecharge(this@MainActivity, identifiant)
+            if (uriApkTelecharge != null) ouvrirInstallationApk()
+        }
+    }
+
     private val demandeNotification = registerForActivityResult(ActivityResultContracts.RequestPermission()) { autorise ->
         if (autorise) enregistrerActivationNotifications()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        androidx.core.content.ContextCompat.registerReceiver(
+            this,
+            receptionTelechargement,
+            IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         setContent {
+            var etatMiseAJour by remember { mutableStateOf("Aucune vérification effectuée.") }
             val notificationsActives by dataStore.data
                 .map { preferences -> preferences[NOTIFICATIONS_KEY] ?: false }
                 .collectAsState(initial = false)
@@ -64,10 +91,55 @@ class MainActivity : ComponentActivity() {
                 EcranAccueil(
                     notificationsActives = notificationsActives,
                     activerNotifications = { demanderAutorisationNotifications() },
-                    desactiverNotifications = { supprimerNotifications() }
+                    desactiverNotifications = { supprimerNotifications() },
+                    verifierMiseAJour = {
+                        lifecycleScope.launch {
+                            etatMiseAJour = "Recherche d'une nouvelle version…"
+                            try {
+                                val disponible = GestionMisesAJour.verifier(this@MainActivity)
+                                if (disponible == null) {
+                                    etatMiseAJour = "Tu utilises déjà la dernière version."
+                                } else {
+                                    etatMiseAJour = "Version ${disponible.versionName} disponible. Téléchargement en cours…"
+                                    identifiantTelechargement = GestionMisesAJour.telecharger(this@MainActivity, disponible)
+                                }
+                            } catch (erreur: Exception) {
+                                etatMiseAJour = "Vérification impossible. Réessaie avec une connexion Internet."
+                            }
+                        }
+                    },
+                    etatMiseAJour = etatMiseAJour
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.canRequestPackageInstalls() && uriApkTelecharge != null
+        ) {
+            ouvrirInstallationApk()
+        }
+    }
+
+    override fun onDestroy() {
+        unregisterReceiver(receptionTelechargement)
+        super.onDestroy()
+    }
+
+    private fun ouvrirInstallationApk() {
+        val uri = uriApkTelecharge ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            return
+        }
+        uriApkTelecharge = null
+        val installation = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(installation)
     }
 
     private fun demanderAutorisationNotifications() {
@@ -117,8 +189,7 @@ class MainActivity : ComponentActivity() {
 private fun EcranAccueil(
     notificationsActives: Boolean,
     activerNotifications: () -> Unit,
-    desactiverNotifications: () -> Unit
-) {
+    desactiverNotifications: () -> Unit,\n    verifierMiseAJour: () -> Unit,\n    etatMiseAJour: String\n) {
     var ouvrirParametres by remember { mutableStateOf(false) }
     val calendrier = Calendar.getInstance()
     val indexCitation = (calendrier.get(Calendar.DAY_OF_YEAR) + calendrier.get(Calendar.YEAR) * 366) % BibliothequeReflexions.toutes.size
@@ -247,6 +318,18 @@ private fun EcranAccueil(
                         if (notificationsActives) "Le rappel quotidien est activé pour 08 h 00."
                         else "Le rappel quotidien est désactivé.",
                         color = TexteSecondaire
+                    )
+                    TextButton(
+                        onClick = verifierMiseAJour,
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+                    ) {
+                        Text("Vérifier les mises à jour")
+                    }
+                    Text(
+                        etatMiseAJour,
+                        color = TexteSecondaire,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp
                     )
                     Row(
                         Modifier.fillMaxWidth().padding(top = 12.dp),

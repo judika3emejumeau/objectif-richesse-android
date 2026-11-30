@@ -250,7 +250,7 @@ private fun EcranAccueil(
                 ) { Text("Enregistrer") }
             },
             dismissButton = {
-                TextButton(onClick = { afficherEdition = false })
+                TextButton(onClick = { afficherEdition = false }) { Text("Annuler") }
             }
         )
     }

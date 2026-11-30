@@ -1,21 +1,21 @@
 package com.objectifrichesse.app
 
-data class Reflexion(val texte: String, val source: String, val auteur: String, val type: String = "Réflexion originale inspirée de")
+data class Reflexion(val texte: String, val source: String, val auteur: String, val type: String = "Réflexion originale")
 
 object BibliothequeReflexions {
     val toutes = listOf(
-        Reflexion("Ton revenu te fait vivre ; la manière dont tu le gères détermine ce que tu peux construire.", "Père riche, père pauvre", "Robert T. Kiyosaki"),
-        Reflexion("Avant d’acheter pour impressionner, demande-toi si cet achat renforce réellement ton avenir.", "Père riche, père pauvre", "Robert T. Kiyosaki"),
-        Reflexion("Un actif doit contribuer à tes ressources ; apprends à distinguer ce qui rapporte de ce qui coûte.", "Père riche, père pauvre", "Robert T. Kiyosaki"),
-        Reflexion("L’éducation financière commence lorsque tu comprends où va chaque franc.", "Père riche, père pauvre", "Robert T. Kiyosaki"),
-        Reflexion("Ne confonds pas un revenu élevé avec une situation financière solide : observe aussi tes dépenses et tes dettes.", "Père riche, père pauvre", "Robert T. Kiyosaki"),
-        Reflexion("Développe une compétence utile ; sa valeur peut grandir avec ta pratique.", "Père riche, père pauvre", "Robert T. Kiyosaki"),
-        Reflexion("L’argent demande des décisions réfléchies, pas seulement de l’enthousiasme.", "Père riche, père pauvre", "Robert T. Kiyosaki"),
-        Reflexion("Construis des habitudes financières avant de chercher des résultats spectaculaires.", "Père riche, père pauvre", "Robert T. Kiyosaki"),
-        Reflexion("La peur de se tromper doit te pousser à mieux te préparer, pas à cesser d’apprendre.", "Plus malin que le diable", "Napoleon Hill"),
-        Reflexion("Une direction claire aide à résister aux distractions qui consomment ton temps.", "Plus malin que le diable", "Napoleon Hill"),
-        Reflexion("La discipline se construit par des décisions répétées, même lorsque la motivation baisse.", "Plus malin que le diable", "Napoleon Hill"),
-        Reflexion("Examine tes habitudes et conserve celles qui te font progresser.", "Plus malin que le diable", "Napoleon Hill"),
+        Reflexion("Ton revenu te fait vivre ; la manière dont tu le gères détermine ce que tu peux construire.", "Éducation financière", "Équipe Objectif Richesse"),
+        Reflexion("Avant d’acheter pour impressionner, demande-toi si cet achat renforce réellement ton avenir.", "Éducation financière", "Équipe Objectif Richesse"),
+        Reflexion("Un actif doit contribuer à tes ressources ; apprends à distinguer ce qui rapporte de ce qui coûte.", "Éducation financière", "Équipe Objectif Richesse"),
+        Reflexion("L’éducation financière commence lorsque tu comprends où va chaque franc.", "Éducation financière", "Équipe Objectif Richesse"),
+        Reflexion("Ne confonds pas un revenu élevé avec une situation financière solide : observe aussi tes dépenses et tes dettes.", "Éducation financière", "Équipe Objectif Richesse"),
+        Reflexion("Développe une compétence utile ; sa valeur peut grandir avec ta pratique.", "Éducation financière", "Équipe Objectif Richesse"),
+        Reflexion("L’argent demande des décisions réfléchies, pas seulement de l’enthousiasme.", "Éducation financière", "Équipe Objectif Richesse"),
+        Reflexion("Construis des habitudes financières avant de chercher des résultats spectaculaires.", "Éducation financière", "Équipe Objectif Richesse"),
+        Reflexion("La peur de se tromper doit te pousser à mieux te préparer, pas à cesser d’apprendre.", "Discipline et objectifs", "Équipe Objectif Richesse"),
+        Reflexion("Une direction claire aide à résister aux distractions qui consomment ton temps.", "Discipline et objectifs", "Équipe Objectif Richesse"),
+        Reflexion("La discipline se construit par des décisions répétées, même lorsque la motivation baisse.", "Discipline et objectifs", "Équipe Objectif Richesse"),
+        Reflexion("Examine tes habitudes et conserve celles qui te font progresser.", "Discipline et objectifs", "Équipe Objectif Richesse"),
         Reflexion("Une ambition sans plan reste un souhait : transforme-la en étapes mesurables.", "Réflexion sur les objectifs", "Équipe Objectif Richesse"),
         Reflexion("La constance d’une petite action vaut mieux qu’un grand effort abandonné trop tôt.", "Réflexion sur la discipline", "Équipe Objectif Richesse"),
         Reflexion("Avant une dépense, demande-toi si elle est utile, nécessaire ou impulsive.", "Réflexion sur le budget", "Équipe Objectif Richesse"),

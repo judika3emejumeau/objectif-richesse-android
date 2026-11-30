@@ -21,11 +21,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Installer Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Installer les composants Android nécessaires
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Préparer Android SDK préinstallé sur le runner
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          test -d "$ANDROID_HOME"
+          yes | sdkmanager --licenses
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Installer Gradle
         uses: gradle/actions/setup-gradle@v4

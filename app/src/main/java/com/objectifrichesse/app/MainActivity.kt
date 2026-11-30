@@ -189,7 +189,10 @@ class MainActivity : ComponentActivity() {
 private fun EcranAccueil(
     notificationsActives: Boolean,
     activerNotifications: () -> Unit,
-    desactiverNotifications: () -> Unit,\n    verifierMiseAJour: () -> Unit,\n    etatMiseAJour: String\n) {
+    desactiverNotifications: () -> Unit,
+    verifierMiseAJour: () -> Unit,
+    etatMiseAJour: String
+) {
     var ouvrirParametres by remember { mutableStateOf(false) }
     val calendrier = Calendar.getInstance()
     val indexCitation = (calendrier.get(Calendar.DAY_OF_YEAR) + calendrier.get(Calendar.YEAR) * 366) % BibliothequeReflexions.toutes.size

@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity() {
             this,
             receptionTelechargement,
             IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED
         )
         setContent {
             var etatMiseAJour by remember { mutableStateOf("Aucune vérification effectuée.") }

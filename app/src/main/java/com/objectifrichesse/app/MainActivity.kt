@@ -2,6 +2,7 @@ package com.objectifrichesse.app
 
 import android.Manifest
 import android.app.DownloadManager
+import android.app.TimePickerDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.work.*
@@ -48,6 +50,8 @@ import java.util.concurrent.TimeUnit
 
 private val ComponentActivity.dataStore by preferencesDataStore(name = "objectif_richesse")
 private val NOTIFICATIONS_KEY = booleanPreferencesKey("notifications_actives")
+private val HEURE_NOTIFICATION_KEY = intPreferencesKey("heure_notification")
+private val MINUTE_NOTIFICATION_KEY = intPreferencesKey("minute_notification")
 private val Nuit = Color(0xFF101A2B)
 private val Or = Color(0xFFE6B85C)
 private val Creme = Color(0xFFF4F0E7)
@@ -81,9 +85,10 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             var etatMiseAJour by remember { mutableStateOf("Aucune vérification effectuée.") }
-            val notificationsActives by dataStore.data
-                .map { preferences -> preferences[NOTIFICATIONS_KEY] ?: false }
-                .collectAsState(initial = false)
+            val preferences by dataStore.data.collectAsState(initial = androidx.datastore.preferences.core.emptyPreferences())
+            val notificationsActives = preferences[NOTIFICATIONS_KEY] ?: false
+            val heureNotification = preferences[HEURE_NOTIFICATION_KEY] ?: 8
+            val minuteNotification = preferences[MINUTE_NOTIFICATION_KEY] ?: 0
             MaterialTheme(colorScheme = darkColorScheme(
                 background = Nuit, surface = Color(0xFF1B2A41), primary = Or,
                 onPrimary = Nuit, onBackground = Creme, onSurface = Creme
@@ -92,6 +97,9 @@ class MainActivity : ComponentActivity() {
                     notificationsActives = notificationsActives,
                     activerNotifications = { demanderAutorisationNotifications() },
                     desactiverNotifications = { supprimerNotifications() },
+                    heureNotification = heureNotification,
+                    minuteNotification = minuteNotification,
+                    choisirHeureNotification = { afficherChoixHeure(heureNotification, minuteNotification) },
                     verifierMiseAJour = {
                         lifecycleScope.launch {
                             etatMiseAJour = "Recherche d'une nouvelle version…"
@@ -154,8 +162,12 @@ class MainActivity : ComponentActivity() {
 
     private fun enregistrerActivationNotifications() {
         lifecycleScope.launch {
-            dataStore.edit { it[NOTIFICATIONS_KEY] = true }
-            programmerNotifications()
+            dataStore.edit {
+                it[NOTIFICATIONS_KEY] = true
+                if (it[HEURE_NOTIFICATION_KEY] == null) it[HEURE_NOTIFICATION_KEY] = 8
+                if (it[MINUTE_NOTIFICATION_KEY] == null) it[MINUTE_NOTIFICATION_KEY] = 0
+            }
+            programmerNotifications(8, 0)
         }
     }
 
@@ -166,11 +178,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun programmerNotifications() {
+    private fun afficherChoixHeure(heureActuelle: Int, minuteActuelle: Int) {
+        TimePickerDialog(this, { _, heure, minute ->
+            lifecycleScope.launch {
+                dataStore.edit {
+                    it[HEURE_NOTIFICATION_KEY] = heure
+                    it[MINUTE_NOTIFICATION_KEY] = minute
+                }
+                if (dataStore.data.map { it[NOTIFICATIONS_KEY] ?: false }.first()) {
+                    programmerNotifications(heure, minute)
+                }
+            }
+        }, heureActuelle, minuteActuelle, true).show()
+    }
+
+    private fun programmerNotifications(heure: Int, minute: Int) {
         val maintenant = Calendar.getInstance()
         val prochain = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 8)
-            set(Calendar.MINUTE, 0)
+            set(Calendar.HOUR_OF_DAY, heure)
+            set(Calendar.MINUTE, minute)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
             if (timeInMillis <= maintenant.timeInMillis) add(Calendar.DAY_OF_YEAR, 1)
@@ -190,6 +216,9 @@ private fun EcranAccueil(
     notificationsActives: Boolean,
     activerNotifications: () -> Unit,
     desactiverNotifications: () -> Unit,
+    heureNotification: Int,
+    minuteNotification: Int,
+    choisirHeureNotification: () -> Unit,
     verifierMiseAJour: () -> Unit,
     etatMiseAJour: String
 ) {
@@ -278,7 +307,8 @@ private fun EcranAccueil(
             }
 
             Spacer(Modifier.height(20.dp))
-            if (!notificationsActives) {
+            /* Le statut du rappel est volontairement absent de l’accueil. */
+            if (false) {
                 OutlinedButton(
                     onClick = activerNotifications,
                     shape = RoundedCornerShape(14.dp),
@@ -318,10 +348,13 @@ private fun EcranAccueil(
                     Text("Notification quotidienne", fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        if (notificationsActives) "Le rappel quotidien est activé pour 08 h 00."
+                        if (notificationsActives) "Rappel quotidien : %02d h %02d".format(heureNotification, minuteNotification)
                         else "Le rappel quotidien est désactivé.",
                         color = TexteSecondaire
                     )
+                    TextButton(onClick = choisirHeureNotification, modifier = Modifier.fillMaxWidth()) {
+                        Text("Choisir l’heure du rappel")
+                    }
                     TextButton(
                         onClick = verifierMiseAJour,
                         modifier = Modifier.fillMaxWidth().padding(top = 10.dp)

@@ -89,6 +89,8 @@ jobs:
           }
           EOF
           cp app/build/outputs/apk/release/app-release.apk objectif-richesse.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs objectif-richesse.apk
+          sha256sum objectif-richesse.apk > objectif-richesse.apk.sha256
       - name: Publier la version
         uses: softprops/action-gh-release@v2
         with:
@@ -97,3 +99,4 @@ jobs:
           files: |
             objectif-richesse.apk
             latest.json
+            objectif-richesse.apk.sha256

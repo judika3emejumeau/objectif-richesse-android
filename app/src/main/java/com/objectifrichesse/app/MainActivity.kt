@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -28,12 +29,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.work.*
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
@@ -118,7 +120,8 @@ private fun EcranAccueil(
     desactiverNotifications: () -> Unit
 ) {
     var ouvrirParametres by remember { mutableStateOf(false) }
-    val indexCitation = Math.floorMod(LocalDate.now().toEpochDay(), BibliothequeReflexions.toutes.size.toLong()).toInt()
+    val calendrier = Calendar.getInstance()
+    val indexCitation = (calendrier.get(Calendar.DAY_OF_YEAR) + calendrier.get(Calendar.YEAR) * 366) % BibliothequeReflexions.toutes.size
     val citation = BibliothequeReflexions.toutes[indexCitation]
 
     Box(
@@ -205,7 +208,7 @@ private fun EcranAccueil(
                 OutlinedButton(
                     onClick = activerNotifications,
                     shape = RoundedCornerShape(14.dp),
-                    border = ButtonDefaults.outlinedButtonBorder.copy(brush = Brush.horizontalGradient(listOf(Or, Or))),
+                    border = BorderStroke(1.dp, Or),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.Notifications, contentDescription = null, tint = Or)

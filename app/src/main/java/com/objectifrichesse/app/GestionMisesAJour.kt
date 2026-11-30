@@ -42,12 +42,20 @@ object GestionMisesAJour {
             require(apkUrl.startsWith("https://github.com/")) { "Adresse de mise à jour non autorisée." }
 
             val paquet = context.packageManager.getPackageInfo(context.packageName, 0)
-            val versionInstallee = if (Build.VERSION.SDK_INT >= 28) paquet.longVersionCode else @Suppress("DEPRECATION") paquet.versionCode.toLong()
+            val versionInstallee = if (Build.VERSION.SDK_INT >= 28) {
+                paquet.longVersionCode
+            } else {
+                versionLegacy(paquet)
+            }
             if (versionCode > versionInstallee) MiseAJourDisponible(versionName, versionCode, apkUrl, notes) else null
         } finally {
             connexion.disconnect()
         }
     }
+
+    @Suppress("DEPRECATION")
+    private fun versionLegacy(paquet: android.content.pm.PackageInfo): Long =
+        paquet.versionCode.toLong()
 
     fun telecharger(context: Context, miseAJour: MiseAJourDisponible): Long {
         val requete = DownloadManager.Request(Uri.parse(miseAJour.apkUrl))

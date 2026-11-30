@@ -280,6 +280,12 @@ private fun EcranAccueil(
     etatMiseAJour: String
 ) {
     var ouvrirParametres by remember { mutableStateOf(false) }
+    var afficherBibliotheque by remember { mutableStateOf(false) }
+    var rechercheBibliotheque by remember { mutableStateOf("") }
+    val resultatsBibliotheque = BibliothequeReflexions.toutes.filter { reflexion ->
+        val terme = rechercheBibliotheque.trim()
+        terme.isEmpty() || reflexion.texte.contains(terme, ignoreCase = true) || reflexion.source.contains(terme, ignoreCase = true) || reflexion.auteur.contains(terme, ignoreCase = true)
+    }
     val calendrier = Calendar.getInstance()
     val indexCitation = (calendrier.get(Calendar.DAY_OF_YEAR) + calendrier.get(Calendar.YEAR) * 366) % BibliothequeReflexions.toutes.size
     val citation = BibliothequeReflexions.toutes[indexCitation]
@@ -363,7 +369,28 @@ private fun EcranAccueil(
                 }
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(18.dp))
+            OutlinedButton(onClick = { afficherBibliotheque = !afficherBibliotheque }, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, Or), shape = RoundedCornerShape(14.dp)) {
+                Text(if (afficherBibliotheque) "Masquer la bibliothèque" else "Explorer la bibliothèque")
+            }
+            if (afficherBibliotheque) {
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(value = rechercheBibliotheque, onValueChange = { rechercheBibliotheque = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Rechercher une réflexion, un thème ou un auteur") }, singleLine = true)
+                Spacer(Modifier.height(8.dp))
+                Text("${resultatsBibliotheque.size} réflexion(s)", color = TexteSecondaire, fontSize = 12.sp)
+                resultatsBibliotheque.forEach { element ->
+                    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A)), shape = RoundedCornerShape(14.dp)) {
+                        Column(Modifier.padding(15.dp)) {
+                            Text(element.texte, color = Creme, fontSize = 14.sp, lineHeight = 21.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Text(element.source, color = Or, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(element.auteur, color = TexteSecondaire, fontSize = 11.sp)
+                            Text(element.type, color = TexteSecondaire, fontSize = 10.sp)
+                        }
+                    }
+                }
+                if (resultatsBibliotheque.isEmpty()) Text("Aucun résultat. Essaie un autre mot.", color = TexteSecondaire, fontSize = 13.sp)
+            }
             Spacer(Modifier.height(28.dp))
             Text(
                 "Une pensée chaque jour. De la discipline dans tes actions. De la patience dans tes projets.",

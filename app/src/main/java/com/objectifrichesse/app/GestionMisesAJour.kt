@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.io.IOException
 
 data class MiseAJourDisponible(
     val versionName: String,
@@ -32,7 +33,9 @@ object GestionMisesAJour {
             instanceFollowRedirects = true
         }
         try {
-            if (connexion.responseCode !in 200..299) return@withContext null
+            if (connexion.responseCode !in 200..299) {
+                throw IOException("Le serveur de versions a répondu HTTP ${connexion.responseCode}.")
+            }
             val contenu = connexion.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val json = JSONObject(contenu)
             val versionCode = json.getLong("versionCode")

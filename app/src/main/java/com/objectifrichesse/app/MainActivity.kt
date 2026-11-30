@@ -44,6 +44,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.work.*
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
@@ -167,7 +168,8 @@ class MainActivity : ComponentActivity() {
                 if (it[HEURE_NOTIFICATION_KEY] == null) it[HEURE_NOTIFICATION_KEY] = 8
                 if (it[MINUTE_NOTIFICATION_KEY] == null) it[MINUTE_NOTIFICATION_KEY] = 0
             }
-            programmerNotifications(8, 0)
+            val prefs = dataStore.data.first()
+            programmerNotifications(prefs[HEURE_NOTIFICATION_KEY] ?: 8, prefs[MINUTE_NOTIFICATION_KEY] ?: 0)
         }
     }
 
@@ -307,26 +309,6 @@ private fun EcranAccueil(
             }
 
             Spacer(Modifier.height(20.dp))
-            /* Le statut du rappel est volontairement absent de l’accueil. */
-            if (false) {
-                OutlinedButton(
-                    onClick = activerNotifications,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, Or),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Notifications, contentDescription = null, tint = Or)
-                    Spacer(Modifier.width(9.dp))
-                    Text("Activer le rappel quotidien · 08 h 00", color = Creme)
-                }
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Notifications, contentDescription = null, tint = Or, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(7.dp))
-                    Text("Rappel quotidien activé · 08 h 00", color = TexteSecondaire, fontSize = 12.sp)
-                }
-            }
-
             Spacer(Modifier.height(28.dp))
             Text(
                 "Une pensée chaque jour. De la discipline dans tes actions. De la patience dans tes projets.",

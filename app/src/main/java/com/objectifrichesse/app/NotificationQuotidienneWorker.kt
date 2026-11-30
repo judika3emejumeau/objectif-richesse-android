@@ -6,21 +6,17 @@ import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import kotlinx.coroutines.flow.first
 import java.util.Calendar
 
-private val Context.preferences by preferencesDataStore(name = "objectif_richesse")
-private val TITRE_PERSONNEL_WORKER = stringPreferencesKey("titre_personnel")
 
 class NotificationQuotidienneWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        val index = Calendar.getInstance().get(Calendar.DAY_OF_YEAR) % BibliothequeReflexions.toutes.size
+        val jour = Calendar.getInstance()
+        val index = (jour.get(Calendar.DAY_OF_YEAR) + jour.get(Calendar.YEAR) * 366) % BibliothequeReflexions.toutes.size
         val reflexion = BibliothequeReflexions.toutes[index]
-        val titre = applicationContext.preferences.data.first()[TITRE_PERSONNEL_WORKER]?.takeIf { it.isNotBlank() } ?: "Ton rendez-vous quotidien"
+        val titre = "Ta réflexion du jour"
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channelId = "reflexion_quotidienne"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

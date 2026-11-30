@@ -53,6 +53,7 @@ private val ComponentActivity.dataStore by preferencesDataStore(name = "objectif
 private val NOTIFICATIONS_KEY = booleanPreferencesKey("notifications_actives")
 private val HEURE_NOTIFICATION_KEY = intPreferencesKey("heure_notification")
 private val MINUTE_NOTIFICATION_KEY = intPreferencesKey("minute_notification")
+private val CONSENTEMENT_LEGAL_KEY = booleanPreferencesKey("consentement_legal")
 private val Nuit = Color(0xFF101A2B)
 private val Or = Color(0xFFE6B85C)
 private val Creme = Color(0xFFF4F0E7)
@@ -88,13 +89,22 @@ class MainActivity : ComponentActivity() {
             var etatMiseAJour by remember { mutableStateOf("Aucune vérification effectuée.") }
             val preferences by dataStore.data.collectAsState(initial = androidx.datastore.preferences.core.emptyPreferences())
             val notificationsActives = preferences[NOTIFICATIONS_KEY] ?: false
+            val consentementAccepte = preferences[CONSENTEMENT_LEGAL_KEY] ?: false
             val heureNotification = preferences[HEURE_NOTIFICATION_KEY] ?: 8
             val minuteNotification = preferences[MINUTE_NOTIFICATION_KEY] ?: 0
             MaterialTheme(colorScheme = darkColorScheme(
                 background = Nuit, surface = Color(0xFF1B2A41), primary = Or,
                 onPrimary = Nuit, onBackground = Creme, onSurface = Creme
             )) {
-                EcranAccueil(
+                if (!consentementAccepte) {
+                    EcranConsentement(
+                        accepter = {
+                            lifecycleScope.launch {
+                                dataStore.edit { it[CONSENTEMENT_LEGAL_KEY] = true }
+                            }
+                        }
+                    )
+                } else EcranAccueil(
                     notificationsActives = notificationsActives,
                     activerNotifications = { demanderAutorisationNotifications() },
                     desactiverNotifications = { supprimerNotifications() },

@@ -711,7 +711,7 @@ private fun CarteParametres(titre: String, contenu: @Composable ColumnScope.() -
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
-        Column(Modifier.padding(16.dp), content = contenu) {
+        Column(Modifier.padding(16.dp)) {
             Text(titre, color = MaterialTheme.colorScheme.secondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
             Spacer(Modifier.height(12.dp))
             contenu()

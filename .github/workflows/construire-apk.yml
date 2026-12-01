@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   debug:
-    if: github.ref_type == 'branch' || github.event_name == 'workflow_dispatch'
+    if: github.ref_type == 'branch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,7 +41,7 @@ jobs:
           retention-days: 14
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -99,7 +99,7 @@ jobs:
         run: |
           VERSION_NAME=$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | cut -d '"' -f2)
           VERSION_CODE=$(grep -o 'versionCode = [0-9]*' app/build.gradle.kts | awk '{print $3}')
-          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then TAG="v1.2.0"; else TAG="${GITHUB_REF_NAME}"; fi
           cat > latest.json <<EOF
           {
             "versionName": "${VERSION_NAME}",
@@ -114,7 +114,9 @@ jobs:
       - name: Publier la version
         uses: softprops/action-gh-release@v2
         with:
-          name: Objectif Richesse ${{ github.ref_name }}
+          name: Objectif Richesse ${{ github.event_name == 'workflow_dispatch' && 'v1.2.0' || github.ref_name }}
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && 'v1.2.0' || github.ref_name }}
+          target_commitish: main
           generate_release_notes: true
           files: |
             objectif-richesse.apk

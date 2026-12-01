@@ -68,16 +68,16 @@ import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 internal val Context.dataStore by preferencesDataStore(name = "objectif_richesse")
-private val NOTIFICATIONS_KEY = booleanPreferencesKey("notifications_actives")
-private val HEURE_NOTIFICATION_KEY = intPreferencesKey("heure_notification")
-private val MINUTE_NOTIFICATION_KEY = intPreferencesKey("minute_notification")
+internal val NOTIFICATIONS_KEY = booleanPreferencesKey("notifications_actives")
+internal val HEURE_NOTIFICATION_KEY = intPreferencesKey("heure_notification")
+internal val MINUTE_NOTIFICATION_KEY = intPreferencesKey("minute_notification")
 private val CONSENTEMENT_LEGAL_KEY = booleanPreferencesKey("consentement_legal")
 private val FAVORIS_KEY = stringSetPreferencesKey("reflexions_favorites")
 private val JOURNAL_KEY = stringPreferencesKey("journal_personnel")
 private val JOURNAL_ENTRIES_KEY = stringSetPreferencesKey("journal_entrees")
 private val JOURS_LUS_KEY = stringSetPreferencesKey("jours_reflexion_lus")
 private val THEME_KEY = stringPreferencesKey("theme_application")
-private val SON_RAPPEL_KEY = stringPreferencesKey("son_rappel_uri")
+internal val SON_RAPPEL_KEY = stringPreferencesKey("son_rappel_uri")
 
 private val Ivoire = Color(0xFFF5F2E9)
 private val BlancChaud = Color(0xFFFFFEFA)

@@ -58,22 +58,42 @@ jobs:
           curl -fsSL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
           unzip -q /tmp/gradle.zip -d /opt
           echo "/opt/gradle-8.9/bin" >> "$GITHUB_PATH"
-      - name: Restaurer la clé de signature
+      - name: Restaurer et vérifier la clé de signature
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
-          test -n "$SIGNING_KEY_BASE64" || { echo "Secret SIGNING_KEY_BASE64 manquant"; exit 1; }
+          set -euo pipefail
+          test -n "$SIGNING_KEY_BASE64" || { echo "Secret SIGNING_KEY_BASE64 manquant ou vide"; exit 1; }
+          test -n "$SIGNING_KEY_ALIAS" || { echo "Secret SIGNING_KEY_ALIAS manquant ou vide"; exit 1; }
+          test -n "$SIGNING_KEY_PASSWORD" || { echo "Secret SIGNING_KEY_PASSWORD manquant ou vide"; exit 1; }
+
+          KEY_B64="$(printf '%s' "$SIGNING_KEY_BASE64" | tr -d '[:space:]')"
+          if [[ ! "$KEY_B64" =~ ^[A-Za-z0-9+/]*={0,2}$ ]]; then
+            echo "SIGNING_KEY_BASE64 contient des caractères non Base64."
+            exit 1
+          fi
+          if (( ${#KEY_B64} % 4 != 0 )); then
+            echo "SIGNING_KEY_BASE64 est incomplet ou tronqué (longueur Base64 incorrecte)."
+            exit 1
+          fi
+
           mkdir -p "$RUNNER_TEMP/signing"
-          echo "$SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/signing/release.jks"
-          test -s "$RUNNER_TEMP/signing/release.jks"
+          printf '%s' "$KEY_B64" | base64 --decode > "$RUNNER_TEMP/signing/release.jks"
+          test -s "$RUNNER_TEMP/signing/release.jks" || { echo "Le fichier de signature décodé est vide"; exit 1; }
+
+          keytool -list -keystore "$RUNNER_TEMP/signing/release.jks" \
+            -storepass "$SIGNING_KEY_PASSWORD" \
+            -alias "$SIGNING_KEY_ALIAS" >/dev/null
+          echo "Clé de signature décodée ; mot de passe et alias vérifiés."
       - name: Compiler APK signé
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/signing/release.jks
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
-          test -n "$SIGNING_KEY_ALIAS"
-          test -n "$SIGNING_KEY_PASSWORD"
+          set -euo pipefail
           gradle --no-daemon :app:assembleRelease
       - name: Préparer les métadonnées de mise à jour
         run: |

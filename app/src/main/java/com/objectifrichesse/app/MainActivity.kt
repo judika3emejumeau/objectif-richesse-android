@@ -64,6 +64,9 @@ import androidx.work.*
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
@@ -118,6 +121,7 @@ class MainActivity : ComponentActivity() {
     private var apercuSon: Ringtone? = null
     private var etatApercuSon: androidx.compose.runtime.MutableState<Boolean>? = null
     private var attenteAutorisationAlarme = false
+    private var heartbeatJob: Job? = null
 
     private val receptionTelechargement = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -162,6 +166,7 @@ class MainActivity : ComponentActivity() {
             var etatMiseAJour by remember { mutableStateOf("Aucune vérification effectuée.") }
             val notificationsActives = preferences[NOTIFICATIONS_KEY] ?: false
             val consentementAccepte = preferences[CONSENTEMENT_LEGAL_KEY] ?: false
+            val analyticsEnabled = preferences[ANALYTICS_ENABLED_KEY] ?: false
             val heureNotification = preferences[HEURE_NOTIFICATION_KEY] ?: 8
             val minuteNotification = preferences[MINUTE_NOTIFICATION_KEY] ?: 0
             val favoris = preferences[FAVORIS_KEY] ?: emptySet()
@@ -193,6 +198,16 @@ class MainActivity : ComponentActivity() {
                         minuteNotification = minuteNotification,
                         favoris = favoris,
                         journalEntrees = journalEntrees,
+                        analyticsEnabled = analyticsEnabled,
+                        choisirAnalytique = { active ->
+                            lifecycleScope.launch { AnalyticsManager.definirActivation(this@MainActivity, active) }
+                        },
+                        enregistrerEvenement = { feature ->
+                            lifecycleScope.launch { AnalyticsManager.enregistrer(this@MainActivity, "feature_used", featureKey = feature) }
+                        },
+                        enregistrerConsultation = { contentId ->
+                            lifecycleScope.launch { AnalyticsManager.enregistrer(this@MainActivity, "content_view", contentId = contentId) }
+                        },
                         joursLus = joursLus,
                         themeChoisi = themeChoisi,
                         sonRappelUri = sonRappelUri,
@@ -203,6 +218,7 @@ class MainActivity : ComponentActivity() {
                                     val actuels = preferences[FAVORIS_KEY] ?: emptySet()
                                     preferences[FAVORIS_KEY] = if (texte in actuels) actuels - texte else actuels + texte
                                 }
+                                AnalyticsManager.enregistrer(this@MainActivity, "feature_used", featureKey = "favoris")
                             }
                         },
                         enregistrerJournal = { texte ->
@@ -212,6 +228,7 @@ class MainActivity : ComponentActivity() {
                                     prefs[JOURNAL_ENTRIES_KEY] = anciennes + (System.currentTimeMillis().toString() + "|" + texte.trim())
                                     prefs.remove(JOURNAL_KEY)
                                 }
+                                AnalyticsManager.enregistrer(this@MainActivity, "feature_used", featureKey = "journal")
                             }
                         },
                         supprimerEntreeJournal = { entree ->
@@ -231,6 +248,7 @@ class MainActivity : ComponentActivity() {
                                     val lus = it[JOURS_LUS_KEY] ?: emptySet()
                                     it[JOURS_LUS_KEY] = lus + date
                                 }
+                                AnalyticsManager.enregistrer(this@MainActivity, "feature_used", featureKey = "lecture_du_jour")
                             }
                         },
                         choisirTheme = { choix ->
@@ -274,7 +292,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch { AnalyticsManager.enregistrer(this@MainActivity, "app_open") }
+        heartbeatJob?.cancel()
+        heartbeatJob = lifecycleScope.launch {
+            while (isActive) {
+                delay(5 * 60 * 1000L)
+                AnalyticsManager.enregistrer(this@MainActivity, "session_heartbeat")
+            }
+        }
+    }
+
     override fun onStop() {
+        heartbeatJob?.cancel()
+        heartbeatJob = null
+        lifecycleScope.launch { AnalyticsManager.enregistrer(this@MainActivity, "app_close") }
         arreterApercuSon()
         etatApercuSon?.value = false
         super.onStop()
@@ -402,7 +435,7 @@ private fun EcranConsentement(accepter: () -> Unit) {
         Spacer(Modifier.height(20.dp))
         TexteLegal("1. Nature du contenu", "ASCENSION propose des réflexions éducatives sur l’organisation financière, l’apprentissage et la discipline. Ces contenus ne constituent ni un conseil financier personnalisé, ni une promesse de gain, ni une recommandation d’investissement.")
         TexteLegal("2. Utilisation de l’application", "Tu restes responsable de tes décisions financières. Vérifie les informations importantes auprès de sources fiables et ne prends pas de risque que tu ne comprends pas.")
-        TexteLegal("3. Données et confidentialité", "Cette version ne demande pas de compte et ne collecte pas de profil personnel. Tes préférences, favoris, journal et historique de lecture sont conservés localement sur ton téléphone. La vérification des mises à jour contacte GitHub. Les notifications sont facultatives.")
+        TexteLegal("3. Données et confidentialité", "ASCENSION ne demande aucun compte. Tes préférences, favoris, journal et historique restent sur ton téléphone. Les statistiques anonymes sont désactivées par défaut et peuvent être activées ou désactivées dans Paramètres. Si tu les actives, un identifiant aléatoire d’installation et des événements d’utilisation (ouverture, fonctionnalités et contenus consultés, version de l’application) peuvent être transmis lorsque la connexion revient. Aucun nom, e-mail, texte du journal, texte des favoris ou contenu personnel n’est envoyé. L’application reste utilisable hors ligne.")
         TexteLegal("4. Mises à jour et disponibilité", "L’installation d’une mise à jour téléchargée nécessite ta confirmation dans Android. Une connexion Internet est nécessaire pour vérifier et télécharger les versions.")
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -430,6 +463,10 @@ private fun ApplicationPrincipale(
     minuteNotification: Int,
     favoris: Set<String>,
     journalEntrees: Set<String>,
+    analyticsEnabled: Boolean,
+    choisirAnalytique: (Boolean) -> Unit,
+    enregistrerEvenement: (String) -> Unit,
+    enregistrerConsultation: (String) -> Unit,
     joursLus: Set<String>,
     themeChoisi: String,
     sonRappelUri: String?,
@@ -451,6 +488,7 @@ private fun ApplicationPrincipale(
     val calendrier = Calendar.getInstance()
     val index = (calendrier.get(Calendar.DAY_OF_YEAR) + calendrier.get(Calendar.YEAR) * 366) % BibliothequeReflexions.toutes.size
     val reflexionDuJour = BibliothequeReflexions.toutes[index]
+    val identifiantReflexion = "reflexion_" + index.toString().padStart(3, '0')
     val context = LocalContext.current
 
     Scaffold(
@@ -467,7 +505,12 @@ private fun ApplicationPrincipale(
                 elements.forEach { (titre, icone, numero) ->
                     NavigationBarItem(
                         selected = onglet == numero,
-                        onClick = { onglet = numero },
+                        onClick = {
+                            if (onglet != numero) {
+                                onglet = numero
+                                enregistrerEvenement(listOf("accueil", "explorer", "favoris", "journal", "profil")[numero])
+                            }
+                        },
                         icon = { Icon(icone, contentDescription = titre) },
                         label = { Text(titre, fontSize = 10.sp) }
                     )
@@ -479,6 +522,8 @@ private fun ApplicationPrincipale(
             when (onglet) {
                 0 -> Accueil(
                     reflexion = reflexionDuJour,
+                    contentId = identifiantReflexion,
+                    enregistrerConsultation = enregistrerConsultation,
                     favoris = favoris,
                     joursLus = joursLus,
                     enregistrerFavori = enregistrerFavori,
@@ -502,7 +547,7 @@ private fun ApplicationPrincipale(
                 )
                 3 -> Journal(journalEntrees, enregistrerJournal, supprimerEntreeJournal)
                 else -> Profil(
-                    themeChoisi, choisirTheme, notificationsActives, heureNotification, minuteNotification,
+                    themeChoisi, choisirTheme, analyticsEnabled, choisirAnalytique, notificationsActives, heureNotification, minuteNotification,
                     sonRappelUri, choisirSonRappel, testerSonRappel, apercuSonEnCours,
                     activerNotifications, desactiverNotifications, choisirHeureNotification,
                     verifierMiseAJour, etatMiseAJour
@@ -537,6 +582,8 @@ private fun EntetePage(surtitre: String, titre: String, description: String? = n
 @Composable
 private fun Accueil(
     reflexion: Reflexion,
+    contentId: String,
+    enregistrerConsultation: (String) -> Unit,
     favoris: Set<String>,
     joursLus: Set<String>,
     enregistrerFavori: (String) -> Unit,
@@ -545,6 +592,7 @@ private fun Accueil(
     partager: () -> Unit
 ) {
     val estFavori = reflexion.texte in favoris
+    LaunchedEffect(contentId) { enregistrerConsultation(contentId) }
     ConteneurPage {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(42.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
@@ -733,6 +781,8 @@ private fun Journal(entreesBrutes: Set<String>, enregistrerJournal: (String) -> 
 private fun Profil(
     themeChoisi: String,
     choisirTheme: (String) -> Unit,
+    analyticsEnabled: Boolean,
+    choisirAnalytique: (Boolean) -> Unit,
     notificationsActives: Boolean,
     heureNotification: Int,
     minuteNotification: Int,
@@ -756,6 +806,17 @@ private fun Profil(
                 listOf("systeme" to "Système", "clair" to "Clair", "sombre" to "Sombre").forEach { (valeur, libelle) ->
                     FilterChip(selected = themeChoisi == valeur, onClick = { choisirTheme(valeur) }, label = { Text(libelle) })
                 }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        CarteParametres("Statistiques anonymes") {
+            Text("Aide à comprendre l’utilisation d’ASCENSION. Aucun compte n’est créé et aucune note personnelle n’est transmise.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (analyticsEnabled) "Collecte anonyme activée" else "Collecte anonyme désactivée", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                    Text("Tu peux modifier ce choix à tout moment.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+                Switch(checked = analyticsEnabled, onCheckedChange = choisirAnalytique)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -788,7 +849,7 @@ private fun Profil(
         }
         Spacer(Modifier.height(12.dp))
         CarteParametres("Mises à jour") {
-            Text("Version actuelle : 1.5.0", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+            Text("Version actuelle : 1.6.0", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
             Button(onClick = verifierMiseAJour, modifier = Modifier.fillMaxWidth()) { Text("Vérifier les mises à jour") }
             Text(etatMiseAJour, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
         }

@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "ObjectifRichesse"
-include(":app")
+include(":app", ":admin-mobile")

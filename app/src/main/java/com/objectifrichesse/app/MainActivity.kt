@@ -3,6 +3,7 @@ package com.objectifrichesse.app
 import android.Manifest
 import android.app.DownloadManager
 import android.app.TimePickerDialog
+import android.media.Ringtone
 import android.media.RingtoneManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -36,7 +37,8 @@ import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -111,6 +113,7 @@ private fun couleursApplication(sombre: Boolean) = if (sombre) darkColorScheme(
 class MainActivity : ComponentActivity() {
     private var identifiantTelechargement = -1L
     private var uriApkTelecharge: Uri? = null
+    private var apercuSon: Ringtone? = null
 
     private val receptionTelechargement = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -127,6 +130,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val choixFichierSon = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        arreterApercuSon()
         if (uri != null) {
             try {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -149,6 +153,7 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             val preferences by dataStore.data.collectAsState(initial = androidx.datastore.preferences.core.emptyPreferences())
+            var apercuSonEnCours by remember { mutableStateOf(false) }
             var etatMiseAJour by remember { mutableStateOf("Aucune vérification effectuée.") }
             val notificationsActives = preferences[NOTIFICATIONS_KEY] ?: false
             val consentementAccepte = preferences[CONSENTEMENT_LEGAL_KEY] ?: false
@@ -211,8 +216,19 @@ class MainActivity : ComponentActivity() {
                         activerNotifications = { demanderAutorisationNotifications() },
                         desactiverNotifications = { supprimerNotifications() },
                         choisirHeureNotification = { afficherChoixHeure(heureNotification, minuteNotification) },
-                        choisirSonRappel = { choixFichierSon.launch(arrayOf("audio/*")) },
-                        testerSonRappel = { jouerSonRappel(sonRappelUri) },
+                        choisirSonRappel = {
+                            arreterApercuSon()
+                            apercuSonEnCours = false
+                            choixFichierSon.launch(arrayOf("audio/*"))
+                        },
+                        testerSonRappel = {
+                            if (apercuSonEnCours) {
+                                arreterApercuSon()
+                                apercuSonEnCours = false
+                            } else {
+                                apercuSonEnCours = jouerSonRappel(sonRappelUri)
+                            }
+                        },
                         verifierMiseAJour = {
                             lifecycleScope.launch {
                                 etatMiseAJour = "Recherche d'une nouvelle version…"
@@ -234,6 +250,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        arreterApercuSon()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -242,6 +263,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        arreterApercuSon()
         unregisterReceiver(receptionTelechargement)
         super.onDestroy()
     }
@@ -317,9 +339,30 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun jouerSonRappel(sonUri: String?) {
-        val uri = sonUri?.let(Uri::parse) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        RingtoneManager.getRingtone(this, uri)?.play()
+    private fun jouerSonRappel(sonUri: String?): Boolean {
+        arreterApercuSon()
+        val uri = sonUri?.let(Uri::parse)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            ?: return false
+        return try {
+            val nouveauSon = RingtoneManager.getRingtone(this, uri) ?: return false
+            apercuSon = nouveauSon
+            nouveauSon.play()
+            true
+        } catch (_: Exception) {
+            apercuSon = null
+            false
+        }
+    }
+
+    private fun arreterApercuSon() {
+        try {
+            apercuSon?.stop()
+        } catch (_: Exception) {
+            // La lecture peut déjà être terminée ou interrompue par Android.
+        } finally {
+            apercuSon = null
+        }
     }
 }
 
@@ -380,6 +423,7 @@ private fun ApplicationPrincipale(
     choisirHeureNotification: () -> Unit,
     choisirSonRappel: () -> Unit,
     testerSonRappel: () -> Unit,
+    apercuSonEnCours: Boolean,
     verifierMiseAJour: () -> Unit
 ) {
     var onglet by remember { mutableIntStateOf(0) }
@@ -438,7 +482,7 @@ private fun ApplicationPrincipale(
                 3 -> Journal(journal, enregistrerJournal)
                 else -> Profil(
                     themeChoisi, choisirTheme, notificationsActives, heureNotification, minuteNotification,
-                    sonRappelUri, choisirSonRappel, testerSonRappel,
+                    sonRappelUri, choisirSonRappel, testerSonRappel, apercuSonEnCours,
                     activerNotifications, desactiverNotifications, choisirHeureNotification,
                     verifierMiseAJour, etatMiseAJour
                 )
@@ -668,6 +712,7 @@ private fun Profil(
     sonRappelUri: String?,
     choisirSonRappel: () -> Unit,
     testerSonRappel: () -> Unit,
+    apercuSonEnCours: Boolean,
     activerNotifications: () -> Unit,
     desactiverNotifications: () -> Unit,
     choisirHeureNotification: () -> Unit,
@@ -704,7 +749,14 @@ private fun Profil(
             Text(if (sonRappelUri == null) "Son système par défaut" else "Fichier audio personnel sélectionné", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = choisirSonRappel, modifier = Modifier.weight(1f)) { Text("Choisir un son") }
-                IconButton(onClick = testerSonRappel) { Icon(Icons.Default.VolumeUp, contentDescription = "Tester le son") }
+                TextButton(onClick = testerSonRappel) {
+                    Icon(
+                        if (apercuSonEnCours) Icons.Default.Stop else Icons.Default.PlayArrow,
+                        contentDescription = if (apercuSonEnCours) "Arrêter l'écoute" else "Écouter le son"
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (apercuSonEnCours) "Arrêter" else "Écouter")
+                }
             }
         }
         Spacer(Modifier.height(12.dp))

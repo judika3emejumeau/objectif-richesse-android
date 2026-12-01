@@ -260,21 +260,123 @@ private fun EcranConnexion(email: String, motDePasse: String, chargement: Boolea
 @Composable
 private fun VueGenerale(reponse: JSONObject) {
     val data = reponse.optJSONObject("data") ?: reponse
-    val cartes = listOf("total_installations" to "Installations totales", "active_24h" to "Actives · 24 h",
-        "active_7d" to "Actives · 7 jours", "active_30d" to "Actives · 30 jours",
-        "events_24h" to "Événements · 24 h", "sessions_24h" to "Sessions · 24 h")
-        .filter { data.has(it.first) }
+    val cartes = listOf(
+        "total_installations" to "Installations totales",
+        "active_24h" to "Actives · 24 h",
+        "active_7d" to "Actives · 7 jours",
+        "active_30d" to "Actives · 30 jours",
+        "events_24h" to "Événements · 24 h",
+        "sessions_24h" to "Sessions · 24 h"
+    ).filter { data.has(it.first) }
+    val activite = data.optJSONArray("daily_activity") ?: JSONArray()
+    val fonctionnalites = data.optJSONArray("top_features") ?: JSONArray()
+    val contenus = data.optJSONArray("top_content") ?: JSONArray()
+    var afficherJson by remember { mutableStateOf(false) }
+
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("Vue générale", fontSize = 23.sp, fontWeight = FontWeight.Bold); Text("Indicateurs synchronisés avec le serveur.", color = Color(0xFF9AA9BC), fontSize = 12.sp) }
-        if (cartes.isEmpty()) item { Carte("Données reçues", reponse.toString(2)) }
-        else {
+        item {
+            Text("Vue générale", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text("Indicateurs synchronisés avec le serveur.", color = Color(0xFF9AA9BC), fontSize = 12.sp)
+        }
+        if (cartes.isNotEmpty()) {
             items(cartes.chunked(2)) { paire ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    paire.forEach { (key, title) -> CarteStat(title, data.opt(key).toString(), Modifier.weight(1f)) }
+                    paire.forEach { (key, title) ->
+                        CarteStat(title, data.opt(key).toString(), Modifier.weight(1f))
+                    }
                     if (paire.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
-            item { Carte("Réponse complète", data.toString(2)) }
+        }
+
+        if (activite.length() > 0) {
+            item {
+                CarteGraphique("Activité quotidienne", "Nombre d’événements reçus par jour") {
+                    val debut = maxOf(0, activite.length() - 7)
+                    val lignes = (debut until activite.length()).map { activite.getJSONObject(it) }
+                    val maximum = maxOf(1, lignes.maxOf { it.optInt("events") })
+                    lignes.forEach { ligne ->
+                        val valeur = ligne.optInt("events")
+                        val fraction = (valeur.toFloat() / maximum).coerceIn(0f, 1f)
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Text(ligne.optString("day").takeLast(5), modifier = Modifier.width(48.dp), color = Color(0xFF9AA9BC), fontSize = 10.sp)
+                            Box(Modifier.weight(1f).height(11.dp).background(Color(0xFF26374A), RoundedCornerShape(8.dp))) {
+                                Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Color(0xFF6FA8E8), RoundedCornerShape(8.dp)))
+                            }
+                            Text(valeur.toString(), modifier = Modifier.width(30.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (fonctionnalites.length() > 0) {
+            item {
+                CarteGraphique("Fonctionnalités les plus utilisées", "Utilisations enregistrées sur la période analysée") {
+                    val lignes = (0 until fonctionnalites.length()).map { fonctionnalites.getJSONObject(it) }
+                    val maximum = maxOf(1, lignes.maxOf { it.optInt("uses") })
+                    lignes.forEach { ligne ->
+                        val valeur = ligne.optInt("uses")
+                        val fraction = (valeur.toFloat() / maximum).coerceIn(0f, 1f)
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(ligne.optString("feature_key"), modifier = Modifier.weight(1f), fontSize = 12.sp)
+                                Text(valeur.toString(), color = Color(0xFF9CC7FF), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            }
+                            Box(Modifier.fillMaxWidth().height(8.dp).background(Color(0xFF26374A), RoundedCornerShape(8.dp))) {
+                                Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Color(0xFF83D6C5), RoundedCornerShape(8.dp)))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (contenus.length() > 0) {
+            item {
+                CarteGraphique("Contenus les plus consultés", "Consultations enregistrées") {
+                    (0 until contenus.length()).forEach { index ->
+                        val ligne = contenus.getJSONObject(index)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(ligne.optString("content_id"), modifier = Modifier.weight(1f), fontSize = 12.sp)
+                            Text("${ligne.optInt("views")} vues", color = Color(0xFF9CC7FF), fontSize = 12.sp)
+                        }
+                        if (index < contenus.length() - 1) HorizontalDivider(color = Color(0xFF26374A))
+                    }
+                }
+            }
+        }
+
+        item {
+            OutlinedButton(onClick = { afficherJson = true }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Code, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Afficher les données techniques (JSON)")
+            }
+        }
+    }
+
+    if (afficherJson) {
+        AlertDialog(
+            onDismissRequest = { afficherJson = false },
+            title = { Text("Données techniques") },
+            text = {
+                Column(Modifier.heightIn(max = 480.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    Text(data.toString(2), color = Color(0xFFD0DAE7), fontSize = 11.sp, lineHeight = 15.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { afficherJson = false }) { Text("Fermer") } }
+        )
+    }
+}
+
+@Composable
+private fun CarteGraphique(titre: String, description: String, contenu: @Composable ColumnScope.() -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF172333)), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            Text(titre, fontWeight = FontWeight.SemiBold)
+            Text(description, color = Color(0xFF9AA9BC), fontSize = 11.sp)
+            contenu()
         }
     }
 }

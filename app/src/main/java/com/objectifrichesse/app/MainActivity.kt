@@ -64,8 +64,6 @@ import androidx.work.*
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -165,7 +163,7 @@ class MainActivity : ComponentActivity() {
             val preferences by dataStore.data.collectAsState(initial = androidx.datastore.preferences.core.emptyPreferences())
             var annoncesDistantes by remember { mutableStateOf(emptyList<AnnonceDistante>()) }
             LaunchedEffect(Unit) {
-                annoncesDistantes = runCatching { GestionContenuDistant.chargerAnnonces() }.getOrDefault(emptyList())
+                annoncesDistantes = runCatching { GestionContenuDistant.chargerAnnonces(this@MainActivity) }.getOrDefault(emptyList())
             }
             val apercuSonEnCours = remember { mutableStateOf(false) }
             etatApercuSon = apercuSonEnCours

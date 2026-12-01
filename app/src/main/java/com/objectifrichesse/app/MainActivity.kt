@@ -64,6 +64,8 @@ import androidx.work.*
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -161,6 +163,10 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             val preferences by dataStore.data.collectAsState(initial = androidx.datastore.preferences.core.emptyPreferences())
+            var annoncesDistantes by remember { mutableStateOf(emptyList<AnnonceDistante>()) }
+            LaunchedEffect(Unit) {
+                annoncesDistantes = runCatching { GestionContenuDistant.chargerAnnonces() }.getOrDefault(emptyList())
+            }
             val apercuSonEnCours = remember { mutableStateOf(false) }
             etatApercuSon = apercuSonEnCours
             var etatMiseAJour by remember { mutableStateOf("Aucune vérification effectuée.") }
@@ -193,6 +199,7 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                     ApplicationPrincipale(
+                        annonces = annoncesDistantes,
                         notificationsActives = notificationsActives,
                         heureNotification = heureNotification,
                         minuteNotification = minuteNotification,
@@ -458,6 +465,7 @@ private fun TexteLegal(titre: String, contenu: String) {
 
 @Composable
 private fun ApplicationPrincipale(
+    annonces: List<AnnonceDistante>,
     notificationsActives: Boolean,
     heureNotification: Int,
     minuteNotification: Int,
@@ -521,6 +529,7 @@ private fun ApplicationPrincipale(
         Box(Modifier.fillMaxSize().padding(marge)) {
             when (onglet) {
                 0 -> Accueil(
+                    annonces = annonces,
                     reflexion = reflexionDuJour,
                     contentId = identifiantReflexion,
                     enregistrerConsultation = enregistrerConsultation,
@@ -581,6 +590,7 @@ private fun EntetePage(surtitre: String, titre: String, description: String? = n
 
 @Composable
 private fun Accueil(
+    annonces: List<AnnonceDistante>,
     reflexion: Reflexion,
     contentId: String,
     enregistrerConsultation: (String) -> Unit,
@@ -605,6 +615,26 @@ private fun Accueil(
         Text("Construis ton avenir,\nun jour après l’autre.", color = MaterialTheme.colorScheme.onBackground, fontSize = 29.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(9.dp))
         Text("Des idées utiles. Des habitudes solides. Des décisions réfléchies.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, lineHeight = 21.sp)
+        if (annonces.isNotEmpty()) {
+            Spacer(Modifier.height(20.dp))
+            Text("INFORMATIONS ET ANNONCES", color = MaterialTheme.colorScheme.secondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+            Spacer(Modifier.height(9.dp))
+            annonces.take(3).forEach { annonce ->
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    shape = RoundedCornerShape(15.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.10f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f))
+                ) {
+                    Column(Modifier.padding(15.dp)) {
+                        Text(annonce.titre, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Spacer(Modifier.height(5.dp))
+                        Text(annonce.message, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 19.sp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
         Spacer(Modifier.height(26.dp))
         Card(
             modifier = Modifier.fillMaxWidth().animateContentSize(),

@@ -47,14 +47,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create admin-v1.0.1-beta.3 \
+          gh release create admin-v1.0.2-beta.4 \
             admin-mobile/build/outputs/apk/release/admin-mobile-release.apk#ascension-admin-mobile.apk \
             --repo "$GITHUB_REPOSITORY" \
-            --title "ASCENSION Admin Mobile 1.0.1-beta.3" \
+            --title "ASCENSION Admin Mobile 1.0.2-beta.4" \
             --prerelease \
-            --notes "Correctif de compatibilité de la clé API Supabase et APK signé avec la clé Android stable du projet."
+            --notes "Graphiques d’activité, classements des usages et consultation des données JSON dans une fenêtre technique. APK signé avec la clé Android stable du projet."
       - uses: actions/upload-artifact@v4
         with:
-          name: ascension-admin-mobile-1.0.1-beta.3
+          name: ascension-admin-mobile-1.0.2-beta.4
           path: admin-mobile/build/outputs/apk/release/admin-mobile-release.apk
           retention-days: 30

@@ -6,17 +6,11 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AdminPanelSettings
-import androidx.compose.material.icons.filled.Article
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Logout
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.ToggleOn
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -37,6 +31,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.util.UUID
 
 private const val BASE_URL = "https://uhvfiixnrlgngfzuiejq.supabase.co"
 private const val PUBLIC_KEY = "sb_publishable_rr_plYslhxlO1KIy4XnimQ_L_Sy47nq"
@@ -52,11 +47,8 @@ class MainActivity : ComponentActivity() {
 
 private suspend fun connexion(email: String, password: String): String = withContext(Dispatchers.IO) {
     val body = JSONObject().put("email", email).put("password", password).toString()
-    val request = Request.Builder()
-        .url("$BASE_URL/auth/v1/token?grant_type=password")
-        .addHeader("apikey", PUBLIC_KEY)
-        .post(body.toRequestBody(JSON_TYPE))
-        .build()
+    val request = Request.Builder().url("$BASE_URL/auth/v1/token?grant_type=password")
+        .addHeader("apikey", PUBLIC_KEY).post(body.toRequestBody(JSON_TYPE)).build()
     http.newCall(request).execute().use { response ->
         val text = response.body?.string().orEmpty()
         if (!response.isSuccessful) {
@@ -71,46 +63,70 @@ private suspend fun connexion(email: String, password: String): String = withCon
     }
 }
 
-private suspend fun charger(token: String, action: String): String = withContext(Dispatchers.IO) {
-    val body = JSONObject().put("action", action).toString()
-    val request = Request.Builder()
-        .url("$BASE_URL/functions/v1/ascension-admin")
-        .addHeader("apikey", PUBLIC_KEY)
-        .addHeader("Authorization", "Bearer $token")
-        .post(body.toRequestBody(JSON_TYPE))
-        .build()
+private suspend fun adminAppel(token: String, payload: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+    val request = Request.Builder().url("$BASE_URL/functions/v1/ascension-admin")
+        .addHeader("apikey", PUBLIC_KEY).addHeader("Authorization", "Bearer $token")
+        .post(payload.toString().toRequestBody(JSON_TYPE)).build()
     http.newCall(request).execute().use { response ->
         val text = response.body?.string().orEmpty()
+        val json = runCatching { JSONObject(text) }.getOrElse { JSONObject().put("error", text) }
         if (!response.isSuccessful) {
-            val message = runCatching {
-                val json = JSONObject(text)
-                json.optString("error").ifBlank { json.optString("message") }
-            }.getOrNull()
-            throw IOException(message?.ifBlank { "Erreur serveur (HTTP ${response.code})." } ?: "Erreur serveur (HTTP ${response.code}).")
+            val message = json.optString("error").ifBlank { "Erreur serveur (HTTP ${response.code})." }
+            val detail = json.optString("detail")
+            throw IOException(if (detail.isNotBlank()) "$message : $detail" else message)
         }
-        text
+        json
     }
 }
 
 private data class Section(val titre: String, val action: String, val icone: androidx.compose.ui.graphics.vector.ImageVector)
+private data class Champ(val cle: String, val libelle: String, val type: String = "texte")
+
+private val sections = listOf(
+    Section("Vue générale", "overview", Icons.Default.Dashboard),
+    Section("Contenus", "content_list", Icons.Default.Article),
+    Section("Fonctionnalités", "flags_list", Icons.Default.ToggleOn),
+    Section("Annonces", "announcements_list", Icons.Default.Campaign),
+    Section("Versions", "releases_list", Icons.Default.SystemUpdate)
+)
+
+private fun champsPour(index: Int): List<Champ> = when (index) {
+    1 -> listOf(Champ("title", "Titre"), Champ("body", "Contenu", "long"), Champ("category", "Catégorie"), Champ("is_published", "Publié", "bool"), Champ("sort_order", "Ordre", "nombre"))
+    2 -> listOf(Champ("feature_key", "Clé de fonctionnalité"), Champ("description", "Description"), Champ("enabled", "Activée", "bool"))
+    3 -> listOf(Champ("title", "Titre"), Champ("message", "Message", "long"), Champ("is_published", "Publié", "bool"), Champ("starts_at", "Début (ISO 8601, facultatif)"), Champ("ends_at", "Fin (ISO 8601, facultatif)"))
+    else -> listOf(Champ("version_name", "Nom de version"), Champ("version_code", "Code version", "nombre"), Champ("download_url", "URL de l'APK"), Champ("release_notes", "Notes de version", "long"), Champ("is_latest", "Version la plus récente", "bool"), Champ("is_mandatory", "Mise à jour obligatoire", "bool"))
+}
+
+private fun clePrimaire(index: Int) = when (index) {
+    1, 3 -> "id"
+    2 -> "feature_key"
+    else -> "version_name"
+}
 
 @Composable
 private fun AscensionAdminApp() {
-    val sections = listOf(
-        Section("Vue générale", "overview", Icons.Default.Dashboard),
-        Section("Contenus", "content_list", Icons.Default.Article),
-        Section("Fonctionnalités", "flags_list", Icons.Default.ToggleOn),
-        Section("Annonces", "announcements_list", Icons.Default.Campaign),
-        Section("Versions", "releases_list", Icons.Default.SystemUpdate)
-    )
     var jeton by remember { mutableStateOf<String?>(null) }
     var email by remember { mutableStateOf("") }
     var motDePasse by remember { mutableStateOf("") }
     var selection by remember { mutableIntStateOf(0) }
-    var donnees by remember { mutableStateOf("") }
+    var reponse by remember { mutableStateOf(JSONObject()) }
     var erreur by remember { mutableStateOf("") }
     var chargement by remember { mutableStateOf(false) }
+    var editeurOuvert by remember { mutableStateOf(false) }
+    var valeurs by remember { mutableStateOf(mapOf<String, String>()) }
+    var identifiantEdition by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+
+    fun charger(index: Int, token: String) {
+        scope.launch {
+            chargement = true
+            erreur = ""
+            try {
+                reponse = adminAppel(token, JSONObject().put("action", sections[index].action))
+            } catch (e: Exception) { erreur = e.message ?: "Chargement impossible." }
+            finally { chargement = false }
+        }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Color(0xFF9CC7FF), secondary = Color(0xFF83D6C5),
@@ -119,95 +135,122 @@ private fun AscensionAdminApp() {
     )) {
         Surface(Modifier.fillMaxSize(), color = Color(0xFF0B1018)) {
             if (jeton == null) {
-                EcranConnexion(
-                    email, motDePasse, chargement, erreur,
+                EcranConnexion(email, motDePasse, chargement, erreur,
                     { email = it }, { motDePasse = it },
                     {
                         scope.launch {
-                            chargement = true
-                            erreur = ""
+                            chargement = true; erreur = ""
                             try {
                                 val session = connexion(email.trim(), motDePasse)
                                 jeton = session
                                 selection = 0
-                                donnees = charger(session, "overview")
-                            } catch (e: Exception) {
-                                erreur = e.message ?: "Connexion impossible."
-                            } finally { chargement = false }
+                                reponse = adminAppel(session, JSONObject().put("action", "overview"))
+                            } catch (e: Exception) { erreur = e.message ?: "Connexion impossible." }
+                            finally { chargement = false }
+                        }
+                    })
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    Row(Modifier.fillMaxWidth().background(Color(0xFF111A26)).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("ASCENSION", fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                            Text("Administration mobile", color = Color(0xFF9AA9BC), fontSize = 12.sp)
+                        }
+                        IconButton(onClick = { charger(selection, jeton!!) }) { Icon(Icons.Default.Refresh, "Actualiser") }
+                        IconButton(onClick = { jeton = null; motDePasse = ""; reponse = JSONObject() }) { Icon(Icons.Default.Logout, "Déconnexion") }
+                    }
+                    ScrollableTabRow(selectedTabIndex = selection, containerColor = Color(0xFF111A26), edgePadding = 6.dp) {
+                        sections.forEachIndexed { index, section ->
+                            Tab(selection == index, onClick = {
+                                selection = index
+                                charger(index, jeton!!)
+                            }, text = { Text(section.titre, fontSize = 11.sp) }, icon = { Icon(section.icone, null, Modifier.size(17.dp)) })
                         }
                     }
-                )
-            } else {
-                EcranAdministration(
-                    sections, selection, donnees, chargement, erreur,
-                    onSelection = { index ->
-                        selection = index
+                    if (chargement) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (erreur.isNotBlank()) Text(erreur, Modifier.padding(14.dp), color = Color(0xFFFF8D8D), fontSize = 13.sp)
+                    if (selection == 0) VueGenerale(reponse)
+                    else GestionRessource(selection, reponse, onAjouter = {
+                        identifiantEdition = null
+                        valeurs = champsPour(selection).associate { it.cle to if (it.type == "bool") "false" else "" }
+                        if (selection == 1 || selection == 3) valeurs = valeurs + ("id" to UUID.randomUUID().toString())
+                        editeurOuvert = true
+                    }, onModifier = { record ->
+                        identifiantEdition = record.optString(clePrimaire(selection)).ifBlank { null }
+                        valeurs = champsPour(selection).associate { champ ->
+                            champ.cle to when (val v = record.opt(champ.cle)) {
+                                null, JSONObject.NULL -> ""
+                                is Boolean -> v.toString()
+                                else -> v.toString()
+                            }
+                        }
+                        if (selection == 1 || selection == 3) valeurs = valeurs + ("id" to record.optString("id"))
+                        editeurOuvert = true
+                    }, onSupprimer = { record ->
                         scope.launch {
-                            chargement = true
-                            erreur = ""
-                            try { donnees = charger(jeton!!, sections[index].action) }
-                            catch (e: Exception) { erreur = e.message ?: "Chargement impossible." }
+                            chargement = true; erreur = ""
+                            try {
+                                val key = record.optString(clePrimaire(selection))
+                                adminAppel(jeton!!, JSONObject().put("action", actionRessource(selection, "delete")).put("id", key))
+                                reponse = adminAppel(jeton!!, JSONObject().put("action", sections[selection].action))
+                            } catch (e: Exception) { erreur = e.message ?: "Suppression impossible." }
                             finally { chargement = false }
                         }
-                    },
-                    actualiser = {
+                    })
+                }
+                if (editeurOuvert) EditeurDialog(selection, valeurs, identifiantEdition, onValeurs = { valeurs = it },
+                    fermer = { editeurOuvert = false },
+                    enregistrer = {
                         scope.launch {
-                            chargement = true
-                            erreur = ""
-                            try { donnees = charger(jeton!!, sections[selection].action) }
-                            catch (e: Exception) { erreur = e.message ?: "Chargement impossible." }
+                            chargement = true; erreur = ""
+                            try {
+                                val record = JSONObject()
+                                champsPour(selection).forEach { champ ->
+                                    val value = valeurs[champ.cle].orEmpty()
+                                    when (champ.type) {
+                                        "bool" -> record.put(champ.cle, value.equals("true", true))
+                                        "nombre" -> if (value.isNotBlank()) record.put(champ.cle, value.toInt())
+                                        else -> if (value.isNotBlank()) record.put(champ.cle, value)
+                                    }
+                                }
+                                if (selection == 1 || selection == 3) record.put("id", valeurs["id"])
+                                adminAppel(jeton!!, JSONObject().put("action", actionRessource(selection, "save")).put("record", record))
+                                reponse = adminAppel(jeton!!, JSONObject().put("action", sections[selection].action))
+                                editeurOuvert = false
+                            } catch (e: Exception) { erreur = e.message ?: "Enregistrement impossible." }
                             finally { chargement = false }
                         }
-                    },
-                    deconnexion = { jeton = null; donnees = ""; motDePasse = "" }
-                )
+                    })
             }
         }
     }
 }
 
+private fun actionRessource(index: Int, operation: String) = when (index) {
+    1 -> "content_$operation"
+    2 -> "flags_$operation"
+    3 -> "announcements_$operation"
+    else -> "releases_$operation"
+}
+
 @Composable
-private fun EcranConnexion(
-    email: String, motDePasse: String, chargement: Boolean, erreur: String,
-    changerEmail: (String) -> Unit, changerMotDePasse: (String) -> Unit, connecter: () -> Unit
-) {
-    Column(
-        Modifier.fillMaxSize().padding(26.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            Modifier.size(76.dp).background(Color(0xFF1C3445), RoundedCornerShape(24.dp)),
-            contentAlignment = Alignment.Center
-        ) {
+private fun EcranConnexion(email: String, motDePasse: String, chargement: Boolean, erreur: String,
+    changerEmail: (String) -> Unit, changerMotDePasse: (String) -> Unit, connecter: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(26.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(76.dp).background(Color(0xFF1C3445), RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
             Icon(Icons.Default.AdminPanelSettings, null, tint = Color(0xFF9CC7FF), modifier = Modifier.size(38.dp))
         }
         Spacer(Modifier.height(22.dp))
         Text("ASCENSION", fontSize = 27.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         Text("ADMINISTRATION MOBILE", color = Color(0xFF9AA9BC), fontSize = 11.sp, letterSpacing = 1.5.sp)
         Spacer(Modifier.height(34.dp))
-        OutlinedTextField(
-            value = email, onValueChange = changerEmail, modifier = Modifier.fillMaxWidth(),
-            label = { Text("Adresse e-mail administrateur") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
-        )
+        OutlinedTextField(email, changerEmail, Modifier.fillMaxWidth(), label = { Text("E-mail administrateur") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = motDePasse, onValueChange = changerMotDePasse, modifier = Modifier.fillMaxWidth(),
-            label = { Text("Mot de passe") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation()
-        )
-        if (erreur.isNotBlank()) {
-            Spacer(Modifier.height(12.dp))
-            Text(erreur, color = Color(0xFFFF8D8D), fontSize = 13.sp)
-        }
+        OutlinedTextField(motDePasse, changerMotDePasse, Modifier.fillMaxWidth(), label = { Text("Mot de passe") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+        if (erreur.isNotBlank()) { Spacer(Modifier.height(12.dp)); Text(erreur, color = Color(0xFFFF8D8D), fontSize = 13.sp) }
         Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = connecter, enabled = !chargement && email.isNotBlank() && motDePasse.isNotBlank(),
-            modifier = Modifier.fillMaxWidth().height(52.dp)
-        ) {
-            if (chargement) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else Text("Se connecter")
+        Button(connecter, enabled = !chargement && email.isNotBlank() && motDePasse.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            if (chargement) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("Se connecter")
         }
         Spacer(Modifier.height(18.dp))
         Text("Accès réservé aux administrateurs autorisés.", color = Color(0xFF8795A8), fontSize = 12.sp)
@@ -215,108 +258,120 @@ private fun EcranConnexion(
 }
 
 @Composable
-private fun EcranAdministration(
-    sections: List<Section>, selection: Int, donnees: String, chargement: Boolean, erreur: String,
-    onSelection: (Int) -> Unit, actualiser: () -> Unit, deconnexion: () -> Unit
-) {
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().background(Color(0xFF111A26)).padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("ASCENSION", fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                Text("Console d'administration", color = Color(0xFF9AA9BC), fontSize = 12.sp)
-            }
-            IconButton(onClick = actualiser) { Icon(Icons.Default.Refresh, "Actualiser") }
-            IconButton(onClick = deconnexion) { Icon(Icons.Default.Logout, "Déconnexion") }
-        }
-        ScrollableTabRow(selectedTabIndex = selection, containerColor = Color(0xFF111A26), edgePadding = 8.dp) {
-            sections.forEachIndexed { index, section ->
-                Tab(
-                    selected = selection == index, onClick = { if (selection != index) onSelection(index) },
-                    text = { Text(section.titre, fontSize = 12.sp) },
-                    icon = { Icon(section.icone, null, modifier = Modifier.size(18.dp)) }
-                )
-            }
-        }
-        if (chargement) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (erreur.isNotBlank()) Text(erreur, Modifier.padding(16.dp), color = Color(0xFFFF8D8D))
-        if (selection == 0) ContenuVueGenerale(donnees) else ContenuListe(donnees, sections[selection].titre)
-    }
-}
-
-@Composable
-private fun ContenuVueGenerale(brut: String) {
-    val json = remember(brut) { runCatching { JSONObject(brut) }.getOrNull() }
-    val source = json?.optJSONObject("data") ?: json
-    val indicateurs = listOf(
-        "total_installations" to "Installations totales",
-        "active_24h" to "Actives · 24 h",
-        "active_7d" to "Actives · 7 jours",
-        "active_30d" to "Actives · 30 jours",
-        "events_24h" to "Événements · 24 h",
-        "sessions_24h" to "Sessions · 24 h"
-    ).mapNotNull { (cle, titre) ->
-        if (source?.has(cle) == true) titre to source.opt(cle).toString() else null
-    }
+private fun VueGenerale(reponse: JSONObject) {
+    val data = reponse.optJSONObject("data") ?: reponse
+    val cartes = listOf("total_installations" to "Installations totales", "active_24h" to "Actives · 24 h",
+        "active_7d" to "Actives · 7 jours", "active_30d" to "Actives · 30 jours",
+        "events_24h" to "Événements · 24 h", "sessions_24h" to "Sessions · 24 h")
+        .filter { data.has(it.first) }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Text("Vue générale", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-            Text("Indicateurs synchronisés avec le serveur.", color = Color(0xFF9AA9BC), fontSize = 12.sp)
-        }
-        if (indicateurs.isEmpty()) {
-            item { CarteDonnees("Réponse du serveur", brut.ifBlank { "Aucune donnée reçue." }) }
-        } else {
-            items(indicateurs.chunked(2).size) { index ->
-                val paire = indicateurs.chunked(2)[index]
+        item { Text("Vue générale", fontSize = 23.sp, fontWeight = FontWeight.Bold); Text("Indicateurs synchronisés avec le serveur.", color = Color(0xFF9AA9BC), fontSize = 12.sp) }
+        if (cartes.isEmpty()) item { Carte("Données reçues", reponse.toString(2)) }
+        else {
+            items(cartes.chunked(2)) { paire ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    paire.forEach { (titre, valeur) -> CarteStatistique(titre, valeur, Modifier.weight(1f)) }
+                    paire.forEach { (key, title) -> CarteStat(title, data.opt(key).toString(), Modifier.weight(1f)) }
                     if (paire.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
-            item { CarteDonnees("Données détaillées", json?.toString(2) ?: brut) }
+            item { Carte("Réponse complète", data.toString(2)) }
         }
     }
 }
 
 @Composable
-private fun ContenuListe(brut: String, titre: String) {
-    val lisible = remember(brut) {
-        runCatching {
-            when {
-                brut.trim().startsWith("{") -> JSONObject(brut).toString(2)
-                brut.trim().startsWith("[") -> JSONArray(brut).toString(2)
-                else -> brut
-            }
-        }.getOrDefault(brut)
-    }
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun GestionRessource(index: Int, reponse: JSONObject, onAjouter: () -> Unit,
+    onModifier: (JSONObject) -> Unit, onSupprimer: (JSONObject) -> Unit) {
+    val liste = reponse.optJSONArray("data") ?: JSONArray()
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Text(titre, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-            Text("Données chargées depuis le serveur d'administration.", color = Color(0xFF9AA9BC), fontSize = 12.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(sections[index].titre, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("${liste.length()} élément(s)", color = Color(0xFF9AA9BC), fontSize = 12.sp)
+                }
+                Button(onClick = onAjouter) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(5.dp)); Text("Ajouter") }
+            }
         }
-        item { CarteDonnees("Réponse", lisible.ifBlank { "Aucune donnée retournée." }) }
+        if (liste.length() == 0) item { Carte("Aucun élément", "Appuie sur Ajouter pour créer le premier élément.") }
+        items((0 until liste.length()).map { liste.getJSONObject(it) }) { record ->
+            val title = when (index) {
+                1, 3 -> record.optString("title").ifBlank { record.optString("id") }
+                2 -> record.optString("feature_key")
+                else -> record.optString("version_name")
+            }
+            val subtitle = when (index) {
+                1 -> "${record.optString("category")} · ${if (record.optBoolean("is_published")) "Publié" else "Brouillon"}"
+                2 -> record.optString("description").ifBlank { if (record.optBoolean("enabled")) "Activée" else "Désactivée" }
+                3 -> if (record.optBoolean("is_published")) "Publiée" else "Non publiée"
+                else -> "Code ${record.optString("version_code")} · ${if (record.optBoolean("is_latest")) "Dernière version" else "Archive"}"
+            }
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF172333)), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                    Text(title.ifBlank { "Sans titre" }, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(subtitle, color = Color(0xFF9AA9BC), fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { onModifier(record) }) { Icon(Icons.Default.Edit, null); Text("Modifier") }
+                        TextButton(onClick = { onSupprimer(record) }, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFFF8D8D))) { Icon(Icons.Default.Delete, null); Text("Supprimer") }
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun CarteStatistique(titre: String, valeur: String, modifier: Modifier = Modifier) {
+private fun EditeurDialog(index: Int, valeurs: Map<String, String>, identifiantEdition: String?,
+    onValeurs: (Map<String, String>) -> Unit, fermer: () -> Unit, enregistrer: () -> Unit) {
+    AlertDialog(onDismissRequest = fermer,
+        title = { Text(if (identifiantEdition == null) "Nouvel élément" else "Modifier l'élément") },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    items(champsPour(index)) { champ ->
+                        if (champ.type == "bool") {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = valeurs[champ.cle].equals("true", true),
+                                    onCheckedChange = { onValeurs(valeurs + (champ.cle to it.toString())) })
+                                Text(champ.libelle)
+                            }
+                        } else {
+                            OutlinedTextField(
+                                value = valeurs[champ.cle].orEmpty(),
+                                onValueChange = { onValeurs(valeurs + (champ.cle to it)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text(champ.libelle) },
+                                minLines = if (champ.type == "long") 3 else 1,
+                                keyboardOptions = if (champ.type == "nombre") KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { Button(onClick = enregistrer) { Text("Enregistrer") } },
+        dismissButton = { TextButton(onClick = fermer) { Text("Annuler") } }
+    )
+}
+
+@Composable
+private fun CarteStat(titre: String, valeur: String, modifier: Modifier = Modifier) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = Color(0xFF172333)), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(15.dp)) {
             Text(titre, color = Color(0xFF9AA9BC), fontSize = 12.sp)
             Spacer(Modifier.height(8.dp))
-            Text(valeur, fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Color(0xFF9CC7FF))
+            Text(valeur, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF9CC7FF))
         }
     }
 }
 
 @Composable
-private fun CarteDonnees(titre: String, contenu: String) {
+private fun Carte(titre: String, contenu: String) {
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF172333)), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp)) {
             Text(titre, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Text(contenu, color = Color(0xFFD0DAE7), fontSize = 12.sp, lineHeight = 17.sp)
         }
     }

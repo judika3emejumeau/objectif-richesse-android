@@ -31,20 +31,30 @@ jobs:
           curl -fsSL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
           unzip -q /tmp/gradle.zip -d /opt
           echo "/opt/gradle-8.9/bin" >> "$GITHUB_PATH"
-      - name: Compiler l'APK Android
-        run: gradle --no-daemon :admin-mobile:assembleDebug
-      - name: Publier la version téléchargeable
+      - name: Préparer la signature Android
+        env:
+          SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+        run: |
+          printf '%s' "$SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/ascension-release.jks"
+          test -s "$RUNNER_TEMP/ascension-release.jks"
+          echo "SIGNING_KEY_PATH=$RUNNER_TEMP/ascension-release.jks" >> "$GITHUB_ENV"
+      - name: Compiler l'APK signé
+        env:
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: gradle --no-daemon :admin-mobile:assembleRelease
+      - name: Publier la nouvelle version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create admin-v1.0.0-beta.1 \
-            admin-mobile/build/outputs/apk/debug/admin-mobile-debug.apk#ascension-admin-mobile.apk \
+          gh release create admin-v1.0.1-beta.2 \
+            admin-mobile/build/outputs/apk/release/admin-mobile-release.apk#ascension-admin-mobile.apk \
             --repo "$GITHUB_REPOSITORY" \
-            --title "ASCENSION Admin Mobile 1.0.0-beta.1" \
+            --title "ASCENSION Admin Mobile 1.0.1-beta.2" \
             --prerelease \
-            --notes "Première version publique de test de l'application Android d'administration ASCENSION. Accès réservé aux administrateurs autorisés. Cette version est une préversion technique."
+            --notes "Correctif de compatibilité de la clé API Supabase et APK signé avec la clé Android stable du projet."
       - uses: actions/upload-artifact@v4
         with:
-          name: ascension-admin-mobile-debug
-          path: admin-mobile/build/outputs/apk/debug/admin-mobile-debug.apk
+          name: ascension-admin-mobile-1.0.1-beta.2
+          path: admin-mobile/build/outputs/apk/release/admin-mobile-release.apk
           retention-days: 30

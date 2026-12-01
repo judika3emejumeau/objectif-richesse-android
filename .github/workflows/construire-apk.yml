@@ -107,7 +107,7 @@ jobs:
             "versionName": "${VERSION_NAME}",
             "versionCode": ${VERSION_CODE},
             "apkUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/ascension.apk",
-            "releaseNotes": "ASCENSION ${VERSION_NAME} : annonces publiées depuis l’administration, affichage sur l’accueil et conservation locale pour consultation hors ligne."
+            "releaseNotes": "ASCENSION ${VERSION_NAME} : annonces publiées depuis l’administration, affichage sur l’accueil et conservation locale pour consultation hors ligne. Correctifs de stabilité."
           }
           EOF
           cp app/build/outputs/apk/release/app-release.apk ascension.apk

@@ -1,23 +1,20 @@
-# Objectif Richesse — application Android
+# ASCENSION — application Android
 
-Prototype Android natif écrit en Kotlin avec Jetpack Compose.
+Application Android native écrite en Kotlin avec Jetpack Compose.
 
-## Fonctionnalités de cette première version
-- Écran d'accueil « Je veux devenir riche ».
-- Présentation d'un rappel de gestion financière prudent.
-- Définition et modification d'un objectif personnel.
-- Sauvegarde locale de l'objectif sur le téléphone avec DataStore.
-- Aucun compte, aucune connexion réseau, aucun faux solde ou revenu affiché.
+## Fonctionnalités
+- Réflexion quotidienne et bibliothèque consultable.
+- Favoris et journal personnel conservés localement avec DataStore.
+- Thème clair, sombre ou système.
+- Rappels quotidiens avec son système ou fichier audio personnel.
+- Choix de l'heure et test de la sonnerie.
+- Vérification et téléchargement des mises à jour.
 
-## Générer l'APK
-Le workflow GitHub Actions situé dans `.github/workflows/construire-apk.yml` compile un APK de test à chaque push sur `main`.
+## Génération
+Le workflow GitHub Actions compile l'APK de test sur les branches et publie les versions signées à partir des branches `release/*` ou des tags `v*`.
 
-Le fichier produit est :
-`app/build/outputs/apk/debug/app-debug.apk`
-
-Sur GitHub : ouvrir l'onglet **Actions**, choisir le dernier workflow réussi, puis télécharger l'artefact **objectif-richesse-apk**.
-
-Cet APK debug est destiné aux essais et à l'installation manuelle. Une version de publication nécessite une configuration de signature release dédiée.
+Identifiant Android conservé pour permettre les mises à jour sans désinstallation :
+`com.objectifrichesse.app`
 
 ## Environnement
 - Android Gradle Plugin 8.7.3
@@ -26,6 +23,3 @@ Cet APK debug est destiné aux essais et à l'installation manuelle. Une version
 - JDK 17
 - Android SDK 35
 - Android minimum : API 23 (Android 6.0)
-
-## Identifiant
-`com.objectifrichesse.app`

@@ -3,6 +3,7 @@ package com.objectifrichesse.app
 import android.Manifest
 import android.app.DownloadManager
 import android.app.TimePickerDialog
+import android.media.RingtoneManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -71,6 +73,7 @@ private val FAVORIS_KEY = stringSetPreferencesKey("reflexions_favorites")
 private val JOURNAL_KEY = stringPreferencesKey("journal_personnel")
 private val JOURS_LUS_KEY = stringSetPreferencesKey("jours_reflexion_lus")
 private val THEME_KEY = stringPreferencesKey("theme_application")
+private val SON_RAPPEL_KEY = stringPreferencesKey("son_rappel_uri")
 
 private val Ivoire = Color(0xFFF5F2E9)
 private val BlancChaud = Color(0xFFFFFEFA)
@@ -123,6 +126,21 @@ class MainActivity : ComponentActivity() {
         if (autorise) enregistrerActivationNotifications()
     }
 
+    private val choixFichierSon = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: SecurityException) { }
+            lifecycleScope.launch {
+                dataStore.edit { it[SON_RAPPEL_KEY] = uri.toString() }
+                val prefs = dataStore.data.first()
+                if (prefs[NOTIFICATIONS_KEY] == true) {
+                    programmerNotifications(prefs[HEURE_NOTIFICATION_KEY] ?: 8, prefs[MINUTE_NOTIFICATION_KEY] ?: 0, uri.toString())
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ContextCompat.registerReceiver(
@@ -140,6 +158,7 @@ class MainActivity : ComponentActivity() {
             val journal = preferences[JOURNAL_KEY] ?: ""
             val joursLus = preferences[JOURS_LUS_KEY] ?: emptySet()
             val themeChoisi = preferences[THEME_KEY] ?: "systeme"
+            val sonRappelUri = preferences[SON_RAPPEL_KEY]
             val sombre = when (themeChoisi) {
                 "clair" -> false
                 "sombre" -> true
@@ -160,6 +179,7 @@ class MainActivity : ComponentActivity() {
                         journal = journal,
                         joursLus = joursLus,
                         themeChoisi = themeChoisi,
+                        sonRappelUri = sonRappelUri,
                         etatMiseAJour = etatMiseAJour,
                         enregistrerFavori = { texte ->
                             lifecycleScope.launch {
@@ -191,6 +211,8 @@ class MainActivity : ComponentActivity() {
                         activerNotifications = { demanderAutorisationNotifications() },
                         desactiverNotifications = { supprimerNotifications() },
                         choisirHeureNotification = { afficherChoixHeure(heureNotification, minuteNotification) },
+                        choisirSonRappel = { choixFichierSon.launch(arrayOf("audio/*")) },
+                        testerSonRappel = { jouerSonRappel(sonRappelUri) },
                         verifierMiseAJour = {
                             lifecycleScope.launch {
                                 etatMiseAJour = "Recherche d'une nouvelle version…"
@@ -252,7 +274,7 @@ class MainActivity : ComponentActivity() {
                 if (it[MINUTE_NOTIFICATION_KEY] == null) it[MINUTE_NOTIFICATION_KEY] = 0
             }
             val prefs = dataStore.data.first()
-            programmerNotifications(prefs[HEURE_NOTIFICATION_KEY] ?: 8, prefs[MINUTE_NOTIFICATION_KEY] ?: 0)
+            programmerNotifications(prefs[HEURE_NOTIFICATION_KEY] ?: 8, prefs[MINUTE_NOTIFICATION_KEY] ?: 0, prefs[SON_RAPPEL_KEY])
         }
     }
 
@@ -270,12 +292,13 @@ class MainActivity : ComponentActivity() {
                     it[HEURE_NOTIFICATION_KEY] = heure
                     it[MINUTE_NOTIFICATION_KEY] = minute
                 }
-                if (dataStore.data.map { it[NOTIFICATIONS_KEY] ?: false }.first()) programmerNotifications(heure, minute)
+                val prefs = dataStore.data.first()
+                if (prefs[NOTIFICATIONS_KEY] == true) programmerNotifications(heure, minute, prefs[SON_RAPPEL_KEY])
             }
         }, heureActuelle, minuteActuelle, true).show()
     }
 
-    private fun programmerNotifications(heure: Int, minute: Int) {
+    private fun programmerNotifications(heure: Int, minute: Int, sonUri: String? = null) {
         val maintenant = Calendar.getInstance()
         val prochain = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, heure)
@@ -286,10 +309,17 @@ class MainActivity : ComponentActivity() {
         }
         val delai = (prochain.timeInMillis - maintenant.timeInMillis).coerceAtLeast(0L)
         val travail = PeriodicWorkRequestBuilder<NotificationQuotidienneWorker>(24, TimeUnit.HOURS)
-            .setInitialDelay(delai, TimeUnit.MILLISECONDS).build()
+            .setInitialDelay(delai, TimeUnit.MILLISECONDS)
+            .setInputData(workDataOf("son_rappel_uri" to sonUri))
+            .build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "citation_quotidienne", ExistingPeriodicWorkPolicy.UPDATE, travail
         )
+    }
+
+    private fun jouerSonRappel(sonUri: String?) {
+        val uri = sonUri?.let(Uri::parse) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        RingtoneManager.getRingtone(this, uri)?.play()
     }
 }
 
@@ -301,13 +331,13 @@ private fun EcranConsentement(accepter: () -> Unit) {
             .padding(horizontal = 24.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.Start
     ) {
-        Text("OBJECTIF RICHESSE", color = Terre, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        Text("ASCENSION", color = Terre, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         Spacer(Modifier.height(24.dp))
         Text("Conditions d’utilisation et confidentialité", color = TexteNuit, fontSize = 25.sp, fontWeight = FontWeight.Bold, lineHeight = 31.sp)
         Spacer(Modifier.height(18.dp))
         Text("Avant d’utiliser l’application, prends connaissance des informations suivantes.", color = Color(0xFFB9C2B8), fontSize = 14.sp)
         Spacer(Modifier.height(20.dp))
-        TexteLegal("1. Nature du contenu", "Objectif Richesse propose des réflexions éducatives sur l’organisation financière, l’apprentissage et la discipline. Ces contenus ne constituent ni un conseil financier personnalisé, ni une promesse de gain, ni une recommandation d’investissement.")
+        TexteLegal("1. Nature du contenu", "ASCENSION propose des réflexions éducatives sur l’organisation financière, l’apprentissage et la discipline. Ces contenus ne constituent ni un conseil financier personnalisé, ni une promesse de gain, ni une recommandation d’investissement.")
         TexteLegal("2. Utilisation de l’application", "Tu restes responsable de tes décisions financières. Vérifie les informations importantes auprès de sources fiables et ne prends pas de risque que tu ne comprends pas.")
         TexteLegal("3. Données et confidentialité", "Cette version ne demande pas de compte et ne collecte pas de profil personnel. Tes préférences, favoris, journal et historique de lecture sont conservés localement sur ton téléphone. La vérification des mises à jour contacte GitHub. Les notifications sont facultatives.")
         TexteLegal("4. Mises à jour et disponibilité", "L’installation d’une mise à jour téléchargée nécessite ta confirmation dans Android. Une connexion Internet est nécessaire pour vérifier et télécharger les versions.")
@@ -339,6 +369,7 @@ private fun ApplicationPrincipale(
     journal: String,
     joursLus: Set<String>,
     themeChoisi: String,
+    sonRappelUri: String?,
     etatMiseAJour: String,
     enregistrerFavori: (String) -> Unit,
     enregistrerJournal: (String) -> Unit,
@@ -347,6 +378,8 @@ private fun ApplicationPrincipale(
     activerNotifications: () -> Unit,
     desactiverNotifications: () -> Unit,
     choisirHeureNotification: () -> Unit,
+    choisirSonRappel: () -> Unit,
+    testerSonRappel: () -> Unit,
     verifierMiseAJour: () -> Unit
 ) {
     var onglet by remember { mutableIntStateOf(0) }
@@ -387,7 +420,7 @@ private fun ApplicationPrincipale(
                     marquerLecture = marquerLecture,
                     ouvrirExplorer = { onglet = 1 },
                     partager = {
-                        val texte = "${reflexionDuJour.texte}\n\n${reflexionDuJour.source} — ${reflexionDuJour.auteur}\n\nObjectif Richesse"
+                        val texte = "${reflexionDuJour.texte}\n\n${reflexionDuJour.source} — ${reflexionDuJour.auteur}\n\nASCENSION"
                         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, texte)
@@ -405,8 +438,9 @@ private fun ApplicationPrincipale(
                 3 -> Journal(journal, enregistrerJournal)
                 else -> Profil(
                     themeChoisi, choisirTheme, notificationsActives, heureNotification, minuteNotification,
+                    sonRappelUri, choisirSonRappel, testerSonRappel,
                     activerNotifications, desactiverNotifications, choisirHeureNotification,
-                    verifierMiseAJour, etatMiseAJour, joursLus.size
+                    verifierMiseAJour, etatMiseAJour
                 )
             }
         }
@@ -452,11 +486,7 @@ private fun Accueil(
                 Icon(Icons.Default.Lightbulb, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(23.dp))
             }
             Spacer(Modifier.width(11.dp))
-            Column(Modifier.weight(1f)) {
-                Text("OBJECTIF", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, letterSpacing = 2.sp)
-                Text("RICHESSE", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
-            }
-            Text("TON ESPACE", color = MaterialTheme.colorScheme.secondary, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("ASCENSION", color = MaterialTheme.colorScheme.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
         }
         Spacer(Modifier.height(34.dp))
         Text("Construis ton avenir,\nun jour après l’autre.", color = MaterialTheme.colorScheme.onBackground, fontSize = 29.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold)
@@ -475,7 +505,6 @@ private fun Accueil(
                     Spacer(Modifier.width(8.dp))
                     Text("LA RÉFLEXION DU JOUR", color = MaterialTheme.colorScheme.secondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                     Spacer(Modifier.weight(1f))
-                    Text("N° ${joursLus.size + 1}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                 }
                 Spacer(Modifier.height(19.dp))
                 Text(reflexion.texte, color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, lineHeight = 29.sp, fontWeight = FontWeight.Medium)
@@ -505,12 +534,6 @@ private fun Accueil(
                 }
             }
         }
-        Spacer(Modifier.height(18.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CarteStatistique("Jours validés", joursLus.size.toString(), Modifier.weight(1f))
-            CarteStatistique("Favoris", favoris.size.toString(), Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(18.dp))
         OutlinedButton(onClick = ouvrirExplorer, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
             Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(8.dp))
@@ -519,16 +542,6 @@ private fun Accueil(
         Spacer(Modifier.height(20.dp))
         Text("Une pensée chaque jour. De la discipline dans tes actions. De la patience dans tes projets.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 19.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
-    }
-}
-
-@Composable
-private fun CarteStatistique(titre: String, valeur: String, modifier: Modifier = Modifier) {
-    Card(modifier, shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.padding(15.dp)) {
-            Text(valeur, color = MaterialTheme.colorScheme.primary, fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
-            Text(titre, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-        }
     }
 }
 
@@ -652,15 +665,17 @@ private fun Profil(
     notificationsActives: Boolean,
     heureNotification: Int,
     minuteNotification: Int,
+    sonRappelUri: String?,
+    choisirSonRappel: () -> Unit,
+    testerSonRappel: () -> Unit,
     activerNotifications: () -> Unit,
     desactiverNotifications: () -> Unit,
     choisirHeureNotification: () -> Unit,
     verifierMiseAJour: () -> Unit,
-    etatMiseAJour: String,
-    joursValides: Int
+    etatMiseAJour: String
 ) {
     ConteneurPage {
-        EntetePage("Préférences", "Mon espace", "Personnalise l’application et retrouve tes paramètres.")
+        EntetePage("Préférences"/, "Paramètres", "Personnalise l’application et retrouve tes réglages.")
         Spacer(Modifier.height(18.dp))
         CarteParametres("Apparence") {
             Text("Thème de l’application", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
@@ -685,20 +700,23 @@ private fun Profil(
             }
         }
         Spacer(Modifier.height(12.dp))
-        CarteParametres("Ton parcours") {
-            Text("$joursValides jour(s) de lecture validé(s)", color = MaterialTheme.colorScheme.primary, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-            Text("Ce compteur suit les jours où tu appuies sur « Lu » sur la réflexion du jour.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 17.sp)
+        CarteParametres("Son du rappel") {
+            Text(if (sonRappelUri == null) "Son système par défaut" else "Fichier audio personnel sélectionné", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = choisirSonRappel, modifier = Modifier.weight(1f)) { Text("Choisir un son") }
+                IconButton(onClick = testerSonRappel) { Icon(Icons.Default.VolumeUp, contentDescription = "Tester le son") }
+            }
         }
         Spacer(Modifier.height(12.dp))
         CarteParametres("Mises à jour") {
-            Text("Version actuelle : 1.2.0", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+            Text("Version actuelle : 1.3.0", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
             Button(onClick = verifierMiseAJour, modifier = Modifier.fillMaxWidth()) { Text("Vérifier les mises à jour") }
             Text(etatMiseAJour, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
         }
         Spacer(Modifier.height(12.dp))
         CarteParametres("À propos") {
-            Text("Objectif Richesse", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
-            Text("Une application de réflexion et d’éducation financière. Les contenus sont éducatifs et ne constituent pas des conseils financiers personnalisés.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
+            Text("ASCENSION", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+            Text("Une application de réflexion, de discipline et de progression personnelle. Les contenus sont éducatifs et ne constituent pas des conseils financiers personnalisés.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
         }
     }
 }

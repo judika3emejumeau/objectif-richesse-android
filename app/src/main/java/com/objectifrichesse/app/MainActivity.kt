@@ -2,6 +2,7 @@ package com.objectifrichesse.app
 
 import android.Manifest
 import android.app.DownloadManager
+import android.app.AlarmManager
 import android.app.TimePickerDialog
 import android.media.Ringtone
 import android.media.RingtoneManager
@@ -66,13 +67,14 @@ import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
-private val ComponentActivity.dataStore by preferencesDataStore(name = "objectif_richesse")
+internal val Context.dataStore by preferencesDataStore(name = "objectif_richesse")
 private val NOTIFICATIONS_KEY = booleanPreferencesKey("notifications_actives")
 private val HEURE_NOTIFICATION_KEY = intPreferencesKey("heure_notification")
 private val MINUTE_NOTIFICATION_KEY = intPreferencesKey("minute_notification")
 private val CONSENTEMENT_LEGAL_KEY = booleanPreferencesKey("consentement_legal")
 private val FAVORIS_KEY = stringSetPreferencesKey("reflexions_favorites")
 private val JOURNAL_KEY = stringPreferencesKey("journal_personnel")
+private val JOURNAL_ENTRIES_KEY = stringSetPreferencesKey("journal_entrees")
 private val JOURS_LUS_KEY = stringSetPreferencesKey("jours_reflexion_lus")
 private val THEME_KEY = stringPreferencesKey("theme_application")
 private val SON_RAPPEL_KEY = stringPreferencesKey("son_rappel_uri")
@@ -115,6 +117,7 @@ class MainActivity : ComponentActivity() {
     private var uriApkTelecharge: Uri? = null
     private var apercuSon: Ringtone? = null
     private var etatApercuSon: androidx.compose.runtime.MutableState<Boolean>? = null
+    private var attenteAutorisationAlarme = false
 
     private val receptionTelechargement = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -162,7 +165,13 @@ class MainActivity : ComponentActivity() {
             val heureNotification = preferences[HEURE_NOTIFICATION_KEY] ?: 8
             val minuteNotification = preferences[MINUTE_NOTIFICATION_KEY] ?: 0
             val favoris = preferences[FAVORIS_KEY] ?: emptySet()
-            val journal = preferences[JOURNAL_KEY] ?: ""
+            val anciennesNotes = preferences[JOURNAL_KEY] ?: ""
+            val journalEntrees = preferences[JOURNAL_ENTRIES_KEY] ?: emptySet()
+            LaunchedEffect(anciennesNotes, journalEntrees) {
+                if (journalEntrees.isEmpty() && anciennesNotes.isNotBlank()) {
+                    dataStore.edit { it[JOURNAL_ENTRIES_KEY] = setOf(System.currentTimeMillis().toString() + "|" + anciennesNotes) }
+                }
+            }
             val joursLus = preferences[JOURS_LUS_KEY] ?: emptySet()
             val themeChoisi = preferences[THEME_KEY] ?: "systeme"
             val sonRappelUri = preferences[SON_RAPPEL_KEY]
@@ -183,7 +192,7 @@ class MainActivity : ComponentActivity() {
                         heureNotification = heureNotification,
                         minuteNotification = minuteNotification,
                         favoris = favoris,
-                        journal = journal,
+                        journalEntrees = journalEntrees,
                         joursLus = joursLus,
                         themeChoisi = themeChoisi,
                         sonRappelUri = sonRappelUri,
@@ -197,7 +206,19 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         enregistrerJournal = { texte ->
-                            lifecycleScope.launch { dataStore.edit { it[JOURNAL_KEY] = texte } }
+                            lifecycleScope.launch {
+                                dataStore.edit { prefs ->
+                                    val anciennes = prefs[JOURNAL_ENTRIES_KEY] ?: emptySet()
+                                    prefs[JOURNAL_ENTRIES_KEY] = anciennes + (System.currentTimeMillis().toString() + "|" + texte.trim())
+                                    prefs.remove(JOURNAL_KEY)
+                                }
+                            }
+                        },
+                        supprimerEntreeJournal = { entree ->
+                            lifecycleScope.launch { dataStore.edit { prefs ->
+                                val anciennes = prefs[JOURNAL_ENTRIES_KEY] ?: emptySet()
+                                prefs[JOURNAL_ENTRIES_KEY] = anciennes - entree
+                            } }
                         },
                         marquerLecture = {
                             val maintenant = Calendar.getInstance()
@@ -261,9 +282,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            packageManager.canRequestPackageInstalls() && uriApkTelecharge != null
-        ) ouvrirInstallationApk()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && packageManager.canRequestPackageInstalls() && uriApkTelecharge != null) ouvrirInstallationApk()
+        if (attenteAutorisationAlarme && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
+            attenteAutorisationAlarme = false
+            enregistrerActivationNotifications()
+        }
     }
 
     override fun onDestroy() {
@@ -294,6 +317,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun enregistrerActivationNotifications() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
+            attenteAutorisationAlarme = true
+            startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+            return
+        }
         lifecycleScope.launch {
             dataStore.edit {
                 it[NOTIFICATIONS_KEY] = true
@@ -309,6 +337,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             dataStore.edit { it[NOTIFICATIONS_KEY] = false }
             WorkManager.getInstance(this@MainActivity).cancelUniqueWork("citation_quotidienne")
+            PlanificateurRappels.annuler(this@MainActivity)
         }
     }
 
@@ -326,22 +355,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun programmerNotifications(heure: Int, minute: Int, sonUri: String? = null) {
-        val maintenant = Calendar.getInstance()
-        val prochain = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, heure)
-            set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-            if (timeInMillis <= maintenant.timeInMillis) add(Calendar.DAY_OF_YEAR, 1)
-        }
-        val delai = (prochain.timeInMillis - maintenant.timeInMillis).coerceAtLeast(0L)
-        val travail = PeriodicWorkRequestBuilder<NotificationQuotidienneWorker>(24, TimeUnit.HOURS)
-            .setInitialDelay(delai, TimeUnit.MILLISECONDS)
-            .setInputData(workDataOf("son_rappel_uri" to sonUri))
-            .build()
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            "citation_quotidienne", ExistingPeriodicWorkPolicy.UPDATE, travail
-        )
+        PlanificateurRappels.programmer(this, heure, minute, sonUri)
+        WorkManager.getInstance(this).cancelUniqueWork("citation_quotidienne")
     }
 
     private fun jouerSonRappel(sonUri: String?): Boolean {
@@ -414,13 +429,14 @@ private fun ApplicationPrincipale(
     heureNotification: Int,
     minuteNotification: Int,
     favoris: Set<String>,
-    journal: String,
+    journalEntrees: Set<String>,
     joursLus: Set<String>,
     themeChoisi: String,
     sonRappelUri: String?,
     etatMiseAJour: String,
     enregistrerFavori: (String) -> Unit,
     enregistrerJournal: (String) -> Unit,
+    supprimerEntreeJournal: (String) -> Unit,
     marquerLecture: () -> Unit,
     choisirTheme: (String) -> Unit,
     activerNotifications: () -> Unit,
@@ -484,7 +500,7 @@ private fun ApplicationPrincipale(
                     favoris = favoris,
                     enregistrerFavori = enregistrerFavori
                 )
-                3 -> Journal(journal, enregistrerJournal)
+                3 -> Journal(journalEntrees, enregistrerJournal, supprimerEntreeJournal)
                 else -> Profil(
                     themeChoisi, choisirTheme, notificationsActives, heureNotification, minuteNotification,
                     sonRappelUri, choisirSonRappel, testerSonRappel, apercuSonEnCours,
@@ -676,37 +692,43 @@ private fun CarteReflexion(reflexion: Reflexion, estFavori: Boolean, enregistrer
 }
 
 @Composable
-private fun Journal(journal: String, enregistrerJournal: (String) -> Unit) {
-    var texte by remember(journal) { mutableStateOf(journal) }
+private fun Journal(entreesBrutes: Set<String>, enregistrerJournal: (String) -> Unit, supprimerEntree: (String) -> Unit) {
+    var texte by remember { mutableStateOf("") }
     var confirme by remember { mutableStateOf(false) }
+    val entrees = entreesBrutes.mapNotNull { ligne ->
+        val pos = ligne.indexOf("|")
+        if (pos <= 0) null else ligne.substring(0,pos).toLongOrNull()?.let { it to ligne.substring(pos+1) }
+    }.sortedByDescending { it.first }
     ConteneurPage {
-        EntetePage("Prendre du recul", "Mon journal", "Note tes idées, tes objectifs et les décisions que tu veux suivre. Tes notes restent sur cet appareil.")
+        EntetePage("Prendre du recul", "Mon journal", "Chaque enregistrement devient une note datée. Tes anciennes notes sont conservées sur cet appareil.")
         Spacer(Modifier.height(18.dp))
         Card(shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp)) {
-                Text("MES NOTES", color = MaterialTheme.colorScheme.secondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Text("NOUVELLE NOTE", color = MaterialTheme.colorScheme.secondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = texte, onValueChange = { texte = it; confirme = false },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 210.dp),
-                    placeholder = { Text("Qu’ai-je appris aujourd’hui ? Quelle action concrète vais-je entreprendre ?") },
-                    minLines = 8, shape = RoundedCornerShape(12.dp)
-                )
+                OutlinedTextField(value = texte, onValueChange = { texte = it; confirme = false }, modifier = Modifier.fillMaxWidth().heightIn(min = 170.dp), placeholder = { Text("Qu’ai-je décidé ? Quelle action vais-je entreprendre ?") }, minLines = 6, shape = RoundedCornerShape(12.dp))
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { enregistrerJournal(texte); confirme = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Enregistrer mes notes")
-                }
-                if (confirme) {
-                    Spacer(Modifier.height(8.dp))
-                    Text("Notes enregistrées sur cet appareil.", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                Button(onClick = { if (texte.isNotBlank()) { enregistrerJournal(texte.trim()); texte = ""; confirme = true } }, enabled = texte.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Enregistrer cette note") }
+                if (confirme) { Spacer(Modifier.height(8.dp)); Text("Nouvelle note enregistrée.", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp) }
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Text("MES ENTRÉES (" + entrees.size + ")", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Spacer(Modifier.height(10.dp))
+        if (entrees.isEmpty()) Text("Ton journal est encore vide. Ta première note apparaîtra ici.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+        else entrees.forEach { (instant, contenu) ->
+            Card(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(java.text.SimpleDateFormat("dd/MM/yyyy à HH:mm", java.util.Locale.getDefault()).format(java.util.Date(instant)), modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        TextButton(onClick = { supprimerEntree(instant.toString() + "|" + contenu) }) { Text("Supprimer") }
+                    }
+                    Text(contenu, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 21.sp)
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Text("Conseil : écris une action précise et réaliste plutôt qu’une liste trop longue de résolutions.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 19.sp)
     }
 }
-
 @Composable
 private fun Profil(
     themeChoisi: String,
@@ -766,7 +788,7 @@ private fun Profil(
         }
         Spacer(Modifier.height(12.dp))
         CarteParametres("Mises à jour") {
-            Text("Version actuelle : 1.4.0", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+            Text("Version actuelle : 1.5.0", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
             Button(onClick = verifierMiseAJour, modifier = Modifier.fillMaxWidth()) { Text("Vérifier les mises à jour") }
             Text(etatMiseAJour, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
         }

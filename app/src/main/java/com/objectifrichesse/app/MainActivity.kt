@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
     private var identifiantTelechargement = -1L
     private var uriApkTelecharge: Uri? = null
     private var apercuSon: Ringtone? = null
+    private var etatApercuSon: androidx.compose.runtime.MutableState<Boolean>? = null
 
     private val receptionTelechargement = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -153,7 +154,8 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             val preferences by dataStore.data.collectAsState(initial = androidx.datastore.preferences.core.emptyPreferences())
-            var apercuSonEnCours by remember { mutableStateOf(false) }
+            val apercuSonEnCours = remember { mutableStateOf(false) }
+            etatApercuSon = apercuSonEnCours
             var etatMiseAJour by remember { mutableStateOf("Aucune vérification effectuée.") }
             val notificationsActives = preferences[NOTIFICATIONS_KEY] ?: false
             val consentementAccepte = preferences[CONSENTEMENT_LEGAL_KEY] ?: false
@@ -218,15 +220,15 @@ class MainActivity : ComponentActivity() {
                         choisirHeureNotification = { afficherChoixHeure(heureNotification, minuteNotification) },
                         choisirSonRappel = {
                             arreterApercuSon()
-                            apercuSonEnCours = false
+                            apercuSonEnCours.value = false
                             choixFichierSon.launch(arrayOf("audio/*"))
                         },
                         testerSonRappel = {
-                            if (apercuSonEnCours) {
+                            if (apercuSonEnCours.value) {
                                 arreterApercuSon()
-                                apercuSonEnCours = false
+                                apercuSonEnCours.value = false
                             } else {
-                                apercuSonEnCours = jouerSonRappel(sonRappelUri)
+                                apercuSonEnCours.value = jouerSonRappel(sonRappelUri)
                             }
                         },
                         verifierMiseAJour = {
@@ -252,6 +254,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         arreterApercuSon()
+        etatApercuSon?.value = false
         super.onStop()
     }
 
@@ -264,6 +267,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         arreterApercuSon()
+        etatApercuSon = null
         unregisterReceiver(receptionTelechargement)
         super.onDestroy()
     }
@@ -482,7 +486,7 @@ private fun ApplicationPrincipale(
                 3 -> Journal(journal, enregistrerJournal)
                 else -> Profil(
                     themeChoisi, choisirTheme, notificationsActives, heureNotification, minuteNotification,
-                    sonRappelUri, choisirSonRappel, testerSonRappel, apercuSonEnCours,
+                    sonRappelUri, choisirSonRappel, testerSonRappel, apercuSonEnCours.value,
                     activerNotifications, desactiverNotifications, choisirHeureNotification,
                     verifierMiseAJour, etatMiseAJour
                 )

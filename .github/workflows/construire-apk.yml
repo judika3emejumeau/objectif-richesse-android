@@ -100,7 +100,7 @@ jobs:
         run: |
           VERSION_NAME=$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | cut -d '"' -f2)
           VERSION_CODE=$(grep -o 'versionCode = [0-9]*' app/build.gradle.kts | awk '{print $3}')
-          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then TAG="v1.3.0"; elif [[ "${GITHUB_REF}" == refs/heads/release/* ]]; then TAG="${GITHUB_REF_NAME#release/}"; else TAG="${GITHUB_REF_NAME}"; fi
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then TAG="v1.4.0"; elif [[ "${GITHUB_REF}" == refs/heads/release/* ]]; then TAG="${GITHUB_REF_NAME#release/}"; else TAG="${GITHUB_REF_NAME}"; fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           cat > latest.json <<EOF
           {

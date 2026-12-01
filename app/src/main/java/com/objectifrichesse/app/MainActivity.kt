@@ -231,6 +231,7 @@ class MainActivity : ComponentActivity() {
                                 apercuSonEnCours.value = jouerSonRappel(sonRappelUri)
                             }
                         },
+                        apercuSonEnCours = apercuSonEnCours.value,
                         verifierMiseAJour = {
                             lifecycleScope.launch {
                                 etatMiseAJour = "Recherche d'une nouvelle version…"
@@ -486,7 +487,7 @@ private fun ApplicationPrincipale(
                 3 -> Journal(journal, enregistrerJournal)
                 else -> Profil(
                     themeChoisi, choisirTheme, notificationsActives, heureNotification, minuteNotification,
-                    sonRappelUri, choisirSonRappel, testerSonRappel, apercuSonEnCours.value,
+                    sonRappelUri, choisirSonRappel, testerSonRappel, apercuSonEnCours,
                     activerNotifications, desactiverNotifications, choisirHeureNotification,
                     verifierMiseAJour, etatMiseAJour
                 )
@@ -765,7 +766,7 @@ private fun Profil(
         }
         Spacer(Modifier.height(12.dp))
         CarteParametres("Mises à jour") {
-            Text("Version actuelle : 1.3.0", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+            Text("Version actuelle : 1.4.0", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
             Button(onClick = verifierMiseAJour, modifier = Modifier.fillMaxWidth()) { Text("Vérifier les mises à jour") }
             Text(etatMiseAJour, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
         }

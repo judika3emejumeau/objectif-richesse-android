@@ -118,10 +118,14 @@ class AnalyticsWorker(
                 val evenements = JSONArray()
                 lot.forEach { evenements.put(JSONObject(it)) }
 
-                val corps = JSONObject()
-                    .put("installationId", identifiant)
-                    .put("appVersion", BuildConfig.VERSION_NAME)
-                    .put("events", evenements)
+                val versionInstallee = applicationContext.packageManager
+                    .getPackageInfo(applicationContext.packageName, 0)
+                    .versionName ?: "unknown"
+                val corps = JSONObject().apply {
+                    put("installationId", identifiant)
+                    put("appVersion", versionInstallee)
+                    put("events", evenements)
+                }
 
                 val connexion = (URL(AnalyticsManager.urlCollecte()).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"

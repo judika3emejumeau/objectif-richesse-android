@@ -675,7 +675,7 @@ private fun Profil(
     etatMiseAJour: String
 ) {
     ConteneurPage {
-        EntetePage("Préférences"/, "Paramètres", "Personnalise l’application et retrouve tes réglages.")
+        EntetePage("Préférences", "Paramètres", "Personnalise l’application et retrouve tes réglages.")
         Spacer(Modifier.height(18.dp))
         CarteParametres("Apparence") {
             Text("Thème de l’application", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)

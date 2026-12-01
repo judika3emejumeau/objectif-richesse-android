@@ -1,0 +1,40 @@
+name: Construire ASCENSION Admin Mobile
+
+on:
+  push:
+    branches: ["feature/ascension-admin-mobile"]
+    paths:
+      - "admin-mobile/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/construire-admin-mobile.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Installer Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+      - name: Installer Gradle
+        run: |
+          curl -fsSL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
+          unzip -q /tmp/gradle.zip -d /opt
+          echo "/opt/gradle-8.9/bin" >> "$GITHUB_PATH"
+      - name: Compiler l'APK Android
+        run: gradle --no-daemon :admin-mobile:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ascension-admin-mobile-debug
+          path: admin-mobile/build/outputs/apk/debug/admin-mobile-debug.apk
+          retention-days: 30

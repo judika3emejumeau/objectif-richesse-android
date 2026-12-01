@@ -62,7 +62,7 @@ object GestionMisesAJour {
 
     fun telecharger(context: Context, miseAJour: MiseAJourDisponible): Long {
         val requete = DownloadManager.Request(Uri.parse(miseAJour.apkUrl))
-            .setTitle("Objectif Richesse ${miseAJour.versionName}")
+            .setTitle("ASCENSION ${miseAJour.versionName}")
             .setDescription("Téléchargement de la nouvelle version")
             .setMimeType("application/vnd.android.package-archive")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
@@ -71,7 +71,7 @@ object GestionMisesAJour {
             .setDestinationInExternalFilesDir(
                 context,
                 Environment.DIRECTORY_DOWNLOADS,
-                "objectif-richesse-${miseAJour.versionName}.apk"
+                "ascension-${miseAJour.versionName}.apk"
             )
         val gestionnaire = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         return gestionnaire.enqueue(requete)

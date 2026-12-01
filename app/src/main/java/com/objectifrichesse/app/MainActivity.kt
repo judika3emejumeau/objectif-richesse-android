@@ -15,16 +15,26 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -40,6 +51,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.work.*
@@ -54,10 +67,43 @@ private val NOTIFICATIONS_KEY = booleanPreferencesKey("notifications_actives")
 private val HEURE_NOTIFICATION_KEY = intPreferencesKey("heure_notification")
 private val MINUTE_NOTIFICATION_KEY = intPreferencesKey("minute_notification")
 private val CONSENTEMENT_LEGAL_KEY = booleanPreferencesKey("consentement_legal")
-private val Nuit = Color(0xFF101A2B)
-private val Or = Color(0xFFE6B85C)
-private val Creme = Color(0xFFF4F0E7)
-private val TexteSecondaire = Color(0xFFB7C1CF)
+private val FAVORIS_KEY = stringSetPreferencesKey("reflexions_favorites")
+private val JOURNAL_KEY = stringPreferencesKey("journal_personnel")
+private val JOURS_LUS_KEY = stringSetPreferencesKey("jours_reflexion_lus")
+private val THEME_KEY = stringPreferencesKey("theme_application")
+
+private val Ivoire = Color(0xFFF5F2E9)
+private val BlancChaud = Color(0xFFFFFEFA)
+private val Encre = Color(0xFF252B25)
+private val Vert = Color(0xFF526B55)
+private val VertClair = Color(0xFFA8B99B)
+private val Terre = Color(0xFFB58B4C)
+private val Gris = Color(0xFF777D74)
+private val Nuit = Color(0xFF171D19)
+private val SurfaceNuit = Color(0xFF242C26)
+private val TexteNuit = Color(0xFFECEDE5)
+
+private fun couleursApplication(sombre: Boolean) = if (sombre) darkColorScheme(
+    primary = VertClair,
+    onPrimary = Nuit,
+    secondary = Terre,
+    background = Nuit,
+    onBackground = TexteNuit,
+    surface = SurfaceNuit,
+    onSurface = TexteNuit,
+    surfaceVariant = Color(0xFF303A32),
+    onSurfaceVariant = Color(0xFFC2C9BE)
+) else lightColorScheme(
+    primary = Vert,
+    onPrimary = Color.White,
+    secondary = Terre,
+    background = Ivoire,
+    onBackground = Encre,
+    surface = BlancChaud,
+    onSurface = Encre,
+    surfaceVariant = Color(0xFFEAE7DC),
+    onSurfaceVariant = Gris
+)
 
 class MainActivity : ComponentActivity() {
     private var identifiantTelechargement = -1L
@@ -79,56 +125,89 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        androidx.core.content.ContextCompat.registerReceiver(
-            this,
-            receptionTelechargement,
-            IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-            androidx.core.content.ContextCompat.RECEIVER_EXPORTED
+        ContextCompat.registerReceiver(
+            this, receptionTelechargement, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+            ContextCompat.RECEIVER_EXPORTED
         )
         setContent {
-            var etatMiseAJour by remember { mutableStateOf("Aucune vérification effectuée.") }
             val preferences by dataStore.data.collectAsState(initial = androidx.datastore.preferences.core.emptyPreferences())
+            var etatMiseAJour by remember { mutableStateOf("Aucune vérification effectuée.") }
             val notificationsActives = preferences[NOTIFICATIONS_KEY] ?: false
             val consentementAccepte = preferences[CONSENTEMENT_LEGAL_KEY] ?: false
             val heureNotification = preferences[HEURE_NOTIFICATION_KEY] ?: 8
             val minuteNotification = preferences[MINUTE_NOTIFICATION_KEY] ?: 0
-            MaterialTheme(colorScheme = darkColorScheme(
-                background = Nuit, surface = Color(0xFF1B2A41), primary = Or,
-                onPrimary = Nuit, onBackground = Creme, onSurface = Creme
-            )) {
+            val favoris = preferences[FAVORIS_KEY] ?: emptySet()
+            val journal = preferences[JOURNAL_KEY] ?: ""
+            val joursLus = preferences[JOURS_LUS_KEY] ?: emptySet()
+            val themeChoisi = preferences[THEME_KEY] ?: "systeme"
+            val sombre = when (themeChoisi) {
+                "clair" -> false
+                "sombre" -> true
+                else -> androidx.compose.foundation.isSystemInDarkTheme()
+            }
+
+            MaterialTheme(colorScheme = couleursApplication(sombre)) {
                 if (!consentementAccepte) {
-                    EcranConsentement(
-                        accepter = {
+                    EcranConsentement {
+                        lifecycleScope.launch { dataStore.edit { it[CONSENTEMENT_LEGAL_KEY] = true } }
+                    }
+                } else {
+                    ApplicationPrincipale(
+                        notificationsActives = notificationsActives,
+                        heureNotification = heureNotification,
+                        minuteNotification = minuteNotification,
+                        favoris = favoris,
+                        journal = journal,
+                        joursLus = joursLus,
+                        themeChoisi = themeChoisi,
+                        etatMiseAJour = etatMiseAJour,
+                        enregistrerFavori = { texte ->
                             lifecycleScope.launch {
-                                dataStore.edit { it[CONSENTEMENT_LEGAL_KEY] = true }
+                                dataStore.edit { preferences ->
+                                    val actuels = preferences[FAVORIS_KEY] ?: emptySet()
+                                    preferences[FAVORIS_KEY] = if (texte in actuels) actuels - texte else actuels + texte
+                                }
+                            }
+                        },
+                        enregistrerJournal = { texte ->
+                            lifecycleScope.launch { dataStore.edit { it[JOURNAL_KEY] = texte } }
+                        },
+                        marquerLecture = {
+                            val maintenant = Calendar.getInstance()
+                            val date = "%04d-%02d-%02d".format(
+                                maintenant.get(Calendar.YEAR), maintenant.get(Calendar.MONTH) + 1,
+                                maintenant.get(Calendar.DAY_OF_MONTH)
+                            )
+                            lifecycleScope.launch {
+                                dataStore.edit {
+                                    val lus = it[JOURS_LUS_KEY] ?: emptySet()
+                                    it[JOURS_LUS_KEY] = lus + date
+                                }
+                            }
+                        },
+                        choisirTheme = { choix ->
+                            lifecycleScope.launch { dataStore.edit { it[THEME_KEY] = choix } }
+                        },
+                        activerNotifications = { demanderAutorisationNotifications() },
+                        desactiverNotifications = { supprimerNotifications() },
+                        choisirHeureNotification = { afficherChoixHeure(heureNotification, minuteNotification) },
+                        verifierMiseAJour = {
+                            lifecycleScope.launch {
+                                etatMiseAJour = "Recherche d'une nouvelle version…"
+                                try {
+                                    val disponible = GestionMisesAJour.verifier(this@MainActivity)
+                                    if (disponible == null) etatMiseAJour = "Tu utilises déjà la dernière version."
+                                    else {
+                                        etatMiseAJour = "Version ${disponible.versionName} disponible. Téléchargement en cours…"
+                                        identifiantTelechargement = GestionMisesAJour.telecharger(this@MainActivity, disponible)
+                                    }
+                                } catch (erreur: Exception) {
+                                    etatMiseAJour = "Vérification impossible. Réessaie avec une connexion Internet."
+                                }
                             }
                         }
                     )
-                } else EcranAccueil(
-                    notificationsActives = notificationsActives,
-                    activerNotifications = { demanderAutorisationNotifications() },
-                    desactiverNotifications = { supprimerNotifications() },
-                    heureNotification = heureNotification,
-                    minuteNotification = minuteNotification,
-                    choisirHeureNotification = { afficherChoixHeure(heureNotification, minuteNotification) },
-                    verifierMiseAJour = {
-                        lifecycleScope.launch {
-                            etatMiseAJour = "Recherche d'une nouvelle version…"
-                            try {
-                                val disponible = GestionMisesAJour.verifier(this@MainActivity)
-                                if (disponible == null) {
-                                    etatMiseAJour = "Tu utilises déjà la dernière version."
-                                } else {
-                                    etatMiseAJour = "Version ${disponible.versionName} disponible. Téléchargement en cours…"
-                                    identifiantTelechargement = GestionMisesAJour.telecharger(this@MainActivity, disponible)
-                                }
-                            } catch (erreur: Exception) {
-                                etatMiseAJour = "Vérification impossible. Réessaie avec une connexion Internet."
-                            }
-                        }
-                    },
-                    etatMiseAJour = etatMiseAJour
-                )
+                }
             }
         }
     }
@@ -137,9 +216,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             packageManager.canRequestPackageInstalls() && uriApkTelecharge != null
-        ) {
-            ouvrirInstallationApk()
-        }
+        ) ouvrirInstallationApk()
     }
 
     override fun onDestroy() {
@@ -154,21 +231,17 @@ class MainActivity : ComponentActivity() {
             return
         }
         uriApkTelecharge = null
-        val installation = Intent(Intent.ACTION_VIEW).apply {
+        startActivity(Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        startActivity(installation)
+        })
     }
 
     private fun demanderAutorisationNotifications() {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            demandeNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            enregistrerActivationNotifications()
-        }
+        ) demandeNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else enregistrerActivationNotifications()
     }
 
     private fun enregistrerActivationNotifications() {
@@ -197,9 +270,7 @@ class MainActivity : ComponentActivity() {
                     it[HEURE_NOTIFICATION_KEY] = heure
                     it[MINUTE_NOTIFICATION_KEY] = minute
                 }
-                if (dataStore.data.map { it[NOTIFICATIONS_KEY] ?: false }.first()) {
-                    programmerNotifications(heure, minute)
-                }
+                if (dataStore.data.map { it[NOTIFICATIONS_KEY] ?: false }.first()) programmerNotifications(heure, minute)
             }
         }, heureActuelle, minuteActuelle, true).show()
     }
@@ -215,8 +286,7 @@ class MainActivity : ComponentActivity() {
         }
         val delai = (prochain.timeInMillis - maintenant.timeInMillis).coerceAtLeast(0L)
         val travail = PeriodicWorkRequestBuilder<NotificationQuotidienneWorker>(24, TimeUnit.HOURS)
-            .setInitialDelay(delai, TimeUnit.MILLISECONDS)
-            .build()
+            .setInitialDelay(delai, TimeUnit.MILLISECONDS).build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "citation_quotidienne", ExistingPeriodicWorkPolicy.UPDATE, travail
         )
@@ -227,227 +297,431 @@ class MainActivity : ComponentActivity() {
 private fun EcranConsentement(accepter: () -> Unit) {
     var basDuTexteLu by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxSize()
-            .background(Nuit)
-            .verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().background(Nuit).verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.Start
     ) {
-        Text("OBJECTIF RICHESSE", color = Or, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        Text("OBJECTIF RICHESSE", color = Terre, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         Spacer(Modifier.height(24.dp))
-        Text("Conditions d’utilisation et confidentialité", color = Creme, fontSize = 25.sp, fontWeight = FontWeight.Bold, lineHeight = 31.sp)
+        Text("Conditions d’utilisation et confidentialité", color = TexteNuit, fontSize = 25.sp, fontWeight = FontWeight.Bold, lineHeight = 31.sp)
         Spacer(Modifier.height(18.dp))
-        Text("Avant d’utiliser l’application, prends connaissance des informations suivantes.", color = TexteSecondaire, fontSize = 14.sp)
+        Text("Avant d’utiliser l’application, prends connaissance des informations suivantes.", color = Color(0xFFB9C2B8), fontSize = 14.sp)
         Spacer(Modifier.height(20.dp))
-        Text("1. Nature du contenu", color = Or, fontWeight = FontWeight.SemiBold)
-        Text("Objectif Richesse propose des réflexions éducatives sur l’organisation financière, l’apprentissage et la discipline. Ces contenus ne constituent ni un conseil financier personnalisé, ni une promesse de gain, ni une recommandation d’investissement.", color = Creme, fontSize = 14.sp, lineHeight = 21.sp)
-        Spacer(Modifier.height(16.dp))
-        Text("2. Utilisation de l’application", color = Or, fontWeight = FontWeight.SemiBold)
-        Text("Tu restes responsable de tes décisions financières. Vérifie les informations importantes auprès de sources fiables et ne prends pas de risque que tu ne comprends pas.", color = Creme, fontSize = 14.sp, lineHeight = 21.sp)
-        Spacer(Modifier.height(16.dp))
-        Text("3. Données et confidentialité", color = Or, fontWeight = FontWeight.SemiBold)
-        Text("Cette version ne demande pas de compte et ne collecte pas de profil personnel. Tes préférences, notamment l’activation et l’heure des notifications, sont conservées localement sur ton téléphone. La vérification des mises à jour contacte GitHub pour récupérer les informations de version et le fichier APK. Les notifications sont facultatives et peuvent être désactivées dans les paramètres.", color = Creme, fontSize = 14.sp, lineHeight = 21.sp)
-        Spacer(Modifier.height(16.dp))
-        Text("4. Mises à jour et disponibilité", color = Or, fontWeight = FontWeight.SemiBold)
-        Text("L’application peut être modifiée ou mise à jour. L’installation d’une mise à jour téléchargée nécessite ta confirmation dans Android. Une connexion Internet est nécessaire pour vérifier et télécharger les versions.", color = Creme, fontSize = 14.sp, lineHeight = 21.sp)
-        Spacer(Modifier.height(20.dp))
+        TexteLegal("1. Nature du contenu", "Objectif Richesse propose des réflexions éducatives sur l’organisation financière, l’apprentissage et la discipline. Ces contenus ne constituent ni un conseil financier personnalisé, ni une promesse de gain, ni une recommandation d’investissement.")
+        TexteLegal("2. Utilisation de l’application", "Tu restes responsable de tes décisions financières. Vérifie les informations importantes auprès de sources fiables et ne prends pas de risque que tu ne comprends pas.")
+        TexteLegal("3. Données et confidentialité", "Cette version ne demande pas de compte et ne collecte pas de profil personnel. Tes préférences, favoris, journal et historique de lecture sont conservés localement sur ton téléphone. La vérification des mises à jour contacte GitHub. Les notifications sont facultatives.")
+        TexteLegal("4. Mises à jour et disponibilité", "L’installation d’une mise à jour téléchargée nécessite ta confirmation dans Android. Une connexion Internet est nécessaire pour vérifier et télécharger les versions.")
+        Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = basDuTexteLu, onCheckedChange = { basDuTexteLu = it })
-            Text("J’ai lu et j’accepte ces conditions.", color = Creme, fontSize = 13.sp)
+            Text("J’ai lu et j’accepte ces conditions.", color = TexteNuit, fontSize = 13.sp)
         }
         Button(
-            onClick = accepter,
-            enabled = basDuTexteLu,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Or, contentColor = Nuit)
-        ) {
-            Text("Continuer", fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.height(12.dp))
-        Text("Tu peux consulter ces informations avant d’utiliser les fonctions principales de l’application.", color = TexteSecondaire, fontSize = 11.sp)
+            onClick = accepter, enabled = basDuTexteLu, modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Terre, contentColor = Nuit)
+        ) { Text("Continuer", fontWeight = FontWeight.Bold) }
     }
 }
 
 @Composable
-private fun EcranAccueil(
+private fun TexteLegal(titre: String, contenu: String) {
+    Spacer(Modifier.height(16.dp))
+    Text(titre, color = Terre, fontWeight = FontWeight.SemiBold)
+    Text(contenu, color = TexteNuit, fontSize = 14.sp, lineHeight = 21.sp)
+}
+
+@Composable
+private fun ApplicationPrincipale(
     notificationsActives: Boolean,
-    activerNotifications: () -> Unit,
-    desactiverNotifications: () -> Unit,
     heureNotification: Int,
     minuteNotification: Int,
+    favoris: Set<String>,
+    journal: String,
+    joursLus: Set<String>,
+    themeChoisi: String,
+    etatMiseAJour: String,
+    enregistrerFavori: (String) -> Unit,
+    enregistrerJournal: (String) -> Unit,
+    marquerLecture: () -> Unit,
+    choisirTheme: (String) -> Unit,
+    activerNotifications: () -> Unit,
+    desactiverNotifications: () -> Unit,
     choisirHeureNotification: () -> Unit,
-    verifierMiseAJour: () -> Unit,
-    etatMiseAJour: String
+    verifierMiseAJour: () -> Unit
 ) {
-    var ouvrirParametres by remember { mutableStateOf(false) }
-    var afficherBibliotheque by remember { mutableStateOf(false) }
-    var rechercheBibliotheque by remember { mutableStateOf("") }
-    val resultatsBibliotheque = BibliothequeReflexions.toutes.filter { reflexion ->
-        val terme = rechercheBibliotheque.trim()
-        terme.isEmpty() || reflexion.texte.contains(terme, ignoreCase = true) || reflexion.source.contains(terme, ignoreCase = true) || reflexion.auteur.contains(terme, ignoreCase = true)
-    }
+    var onglet by remember { mutableIntStateOf(0) }
     val calendrier = Calendar.getInstance()
-    val indexCitation = (calendrier.get(Calendar.DAY_OF_YEAR) + calendrier.get(Calendar.YEAR) * 366) % BibliothequeReflexions.toutes.size
-    val citation = BibliothequeReflexions.toutes[indexCitation]
+    val index = (calendrier.get(Calendar.DAY_OF_YEAR) + calendrier.get(Calendar.YEAR) * 366) % BibliothequeReflexions.toutes.size
+    val reflexionDuJour = BibliothequeReflexions.toutes[index]
+    val context = LocalContext.current
 
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Nuit, Color(0xFF172943), Nuit))
-        )
-    ) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(44.dp).background(Or.copy(alpha = 0.14f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Lightbulb, contentDescription = null, tint = Or, modifier = Modifier.size(25.dp))
-                }
-                Spacer(Modifier.width(11.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("OBJECTIF", color = TexteSecondaire, fontSize = 10.sp, letterSpacing = 2.sp)
-                    Text("RICHESSE", color = Creme, fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = 2.sp)
-                }
-                IconButton(onClick = { ouvrirParametres = true }) {
-                    Icon(Icons.Default.Settings, contentDescription = "Paramètres", tint = TexteSecondaire)
-                }
-            }
-
-            Spacer(Modifier.height(46.dp))
-            Text(
-                "TOI AUSSI, TU PEUX\nDEVENIR RICHE",
-                color = Or,
-                fontSize = 29.sp,
-                lineHeight = 36.sp,
-                fontWeight = FontWeight.ExtraBold,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "Avance avec rigueur.",
-                color = Creme,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(Modifier.height(38.dp))
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A)),
-                shape = RoundedCornerShape(22.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(horizontal = 21.dp, vertical = 24.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Lightbulb, contentDescription = null, tint = Or)
-                        Spacer(Modifier.width(9.dp))
-                        Text(
-                            "LA RÉFLEXION DU JOUR",
-                            color = Or,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp
-                        )
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    Text(
-                        citation.texte,
-                        color = Creme,
-                        fontSize = 19.sp,
-                        lineHeight = 29.sp,
-                        fontWeight = FontWeight.Medium
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+                val elements = listOf(
+                    Triple("Accueil", Icons.Default.Home, 0),
+                    Triple("Explorer", Icons.Default.Search, 1),
+                    Triple("Favoris", Icons.Default.Favorite, 2),
+                    Triple("Journal", Icons.Default.Edit, 3),
+                    Triple("Profil", Icons.Default.Person, 4)
+                )
+                elements.forEach { (titre, icone, numero) ->
+                    NavigationBarItem(
+                        selected = onglet == numero,
+                        onClick = { onglet = numero },
+                        icon = { Icon(icone, contentDescription = titre) },
+                        label = { Text(titre, fontSize = 10.sp) }
                     )
-                    Spacer(Modifier.height(22.dp))
-                    HorizontalDivider(color = Creme.copy(alpha = 0.12f))
-                    Spacer(Modifier.height(15.dp))
-                    Text(citation.type + " : " + citation.source, color = TexteSecondaire, fontSize = 12.sp, lineHeight = 18.sp)
-                    Spacer(Modifier.height(4.dp))
-                    Text(citation.auteur, color = Or, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-
-            Spacer(Modifier.height(18.dp))
-            OutlinedButton(onClick = { afficherBibliotheque = !afficherBibliotheque }, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, Or), shape = RoundedCornerShape(14.dp)) {
-                Text(if (afficherBibliotheque) "Masquer les réflexions" else "Explorer les réflexions")
-            }
-            if (afficherBibliotheque) {
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(value = rechercheBibliotheque, onValueChange = { rechercheBibliotheque = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Rechercher un texte, un thème ou un auteur") }, singleLine = true)
-                Spacer(Modifier.height(8.dp))
-                Text("${resultatsBibliotheque.size} réflexion(s)", color = TexteSecondaire, fontSize = 12.sp)
-                resultatsBibliotheque.forEach { element ->
-                    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A)), shape = RoundedCornerShape(14.dp)) {
-                        Column(Modifier.padding(15.dp)) {
-                            Text(element.texte, color = Creme, fontSize = 14.sp, lineHeight = 21.sp)
-                            Spacer(Modifier.height(8.dp))
-                            Text(element.source, color = Or, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Text(element.auteur, color = TexteSecondaire, fontSize = 11.sp)
-                            Text(element.type, color = TexteSecondaire, fontSize = 10.sp)
-                        }
+        }
+    ) { marge ->
+        Box(Modifier.fillMaxSize().padding(marge)) {
+            when (onglet) {
+                0 -> Accueil(
+                    reflexion = reflexionDuJour,
+                    favoris = favoris,
+                    joursLus = joursLus,
+                    enregistrerFavori = enregistrerFavori,
+                    marquerLecture = marquerLecture,
+                    ouvrirExplorer = { onglet = 1 },
+                    partager = {
+                        val texte = "${reflexionDuJour.texte}\n\n${reflexionDuJour.source} — ${reflexionDuJour.auteur}\n\nObjectif Richesse"
+                        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, texte)
+                        }, "Partager la réflexion"))
                     }
-                }
-                if (resultatsBibliotheque.isEmpty()) Text("Aucun résultat. Essaie un autre mot.", color = TexteSecondaire, fontSize = 13.sp)
+                )
+                1 -> Explorer(favoris, enregistrerFavori)
+                2 -> ListeReflexions(
+                    titre = "Mes favoris",
+                    sousTitre = "Les réflexions que tu souhaites retrouver.",
+                    reflexions = BibliothequeReflexions.toutes.filter { it.texte in favoris },
+                    favoris = favoris,
+                    enregistrerFavori = enregistrerFavori
+                )
+                3 -> Journal(journal, enregistrerJournal)
+                else -> Profil(
+                    themeChoisi, choisirTheme, notificationsActives, heureNotification, minuteNotification,
+                    activerNotifications, desactiverNotifications, choisirHeureNotification,
+                    verifierMiseAJour, etatMiseAJour, joursLus.size
+                )
             }
-            Spacer(Modifier.height(28.dp))
-            Text(
-                "Une pensée chaque jour. De la discipline dans tes actions. De la patience dans tes projets.",
-                color = TexteSecondaire,
-                fontSize = 12.sp,
-                lineHeight = 19.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
         }
     }
+}
 
-    if (ouvrirParametres) {
-        AlertDialog(
-            onDismissRequest = { ouvrirParametres = false },
-            title = { Text("Paramètres") },
-            text = {
-                Column {
-                    Text("Notification quotidienne", fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        if (notificationsActives) "Rappel quotidien : %02d h %02d".format(heureNotification, minuteNotification)
-                        else "Le rappel quotidien est désactivé.",
-                        color = TexteSecondaire
-                    )
-                    TextButton(onClick = choisirHeureNotification, modifier = Modifier.fillMaxWidth()) {
-                        Text("Choisir l’heure du rappel")
+@Composable
+private fun ConteneurPage(contenu: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.surface.copy(alpha = 0.38f))))
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        content = contenu
+    )
+}
+
+@Composable
+private fun EntetePage(surtitre: String, titre: String, description: String? = null) {
+    Text(surtitre.uppercase(), color = MaterialTheme.colorScheme.secondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+    Spacer(Modifier.height(7.dp))
+    Text(titre, color = MaterialTheme.colorScheme.onBackground, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
+    if (description != null) {
+        Spacer(Modifier.height(6.dp))
+        Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 19.sp)
+    }
+}
+
+@Composable
+private fun Accueil(
+    reflexion: Reflexion,
+    favoris: Set<String>,
+    joursLus: Set<String>,
+    enregistrerFavori: (String) -> Unit,
+    marquerLecture: () -> Unit,
+    ouvrirExplorer: () -> Unit,
+    partager: () -> Unit
+) {
+    val estFavori = reflexion.texte in favoris
+    ConteneurPage {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Lightbulb, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(23.dp))
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text("OBJECTIF", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, letterSpacing = 2.sp)
+                Text("RICHESSE", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+            }
+            Text("TON ESPACE", color = MaterialTheme.colorScheme.secondary, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        }
+        Spacer(Modifier.height(34.dp))
+        Text("Construis ton avenir,\nun jour après l’autre.", color = MaterialTheme.colorScheme.onBackground, fontSize = 29.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(9.dp))
+        Text("Des idées utiles. Des habitudes solides. Des décisions réfléchies.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, lineHeight = 21.sp)
+        Spacer(Modifier.height(26.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth().animateContentSize(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        ) {
+            Column(Modifier.padding(21.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.AutoStories, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("LA RÉFLEXION DU JOUR", color = MaterialTheme.colorScheme.secondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("N° ${joursLus.size + 1}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                }
+                Spacer(Modifier.height(19.dp))
+                Text(reflexion.texte, color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, lineHeight = 29.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(20.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                Spacer(Modifier.height(12.dp))
+                Text(reflexion.source, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text(reflexion.auteur, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(15.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { enregistrerFavori(reflexion.texte) }) {
+                        Icon(if (estFavori) Icons.Default.Favorite else Icons.Default.Bookmark, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(if (estFavori) "Enregistré" else "Favori")
                     }
-                    TextButton(
-                        onClick = verifierMiseAJour,
-                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
-                    ) {
-                        Text("Vérifier les mises à jour")
+                    TextButton(onClick = partager) {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Partager")
                     }
-                    Text(
-                        etatMiseAJour,
-                        color = TexteSecondaire,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp
-                    )
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Recevoir la réflexion du jour", modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = notificationsActives,
-                            onCheckedChange = { active ->
-                                if (active) activerNotifications() else desactiverNotifications()
-                            }
-                        )
+                    Spacer(Modifier.weight(1f))
+                    Button(onClick = marquerLecture, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Lu")
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { ouvrirParametres = false }) { Text("Fermer") }
             }
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CarteStatistique("Jours validés", joursLus.size.toString(), Modifier.weight(1f))
+            CarteStatistique("Favoris", favoris.size.toString(), Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(18.dp))
+        OutlinedButton(onClick = ouvrirExplorer, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Explorer toute la bibliothèque")
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("Une pensée chaque jour. De la discipline dans tes actions. De la patience dans tes projets.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 19.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun CarteStatistique(titre: String, valeur: String, modifier: Modifier = Modifier) {
+    Card(modifier, shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(15.dp)) {
+            Text(valeur, color = MaterialTheme.colorScheme.primary, fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
+            Text(titre, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun Explorer(favoris: Set<String>, enregistrerFavori: (String) -> Unit) {
+    var recherche by remember { mutableStateOf("") }
+    var categorie by remember { mutableStateOf("Tout") }
+    val categories = listOf("Tout", "Argent", "Discipline", "Objectifs", "Entrepreneuriat", "Investissement", "Prudence")
+    val resultats = BibliothequeReflexions.toutes.filter { reflexion ->
+        val correspondRecherche = recherche.isBlank() ||
+            reflexion.texte.contains(recherche, true) || reflexion.source.contains(recherche, true) || reflexion.auteur.contains(recherche, true)
+        val correspondCategorie = when (categorie) {
+            "Tout" -> true
+            "Argent" -> reflexion.source.contains("financ", true) || reflexion.source.contains("budget", true) || reflexion.source.contains("épargne", true)
+            "Discipline" -> reflexion.source.contains("discipline", true) || reflexion.source.contains("rigueur", true)
+            "Objectifs" -> reflexion.source.contains("objectif", true) || reflexion.source.contains("progression", true)
+            "Entrepreneuriat" -> reflexion.source.contains("entrepreneuriat", true) || reflexion.source.contains("commerce", true) || reflexion.source.contains("gestion", true)
+            "Investissement" -> reflexion.source.contains("investissement", true)
+            else -> reflexion.source.contains("prudence", true) || reflexion.source.contains("sécurité", true) || reflexion.source.contains("arnaques", true)
+        }
+        correspondRecherche && correspondCategorie
+    }
+    ConteneurPage {
+        EntetePage("La bibliothèque", "Explorer", "Retrouve une idée selon tes besoins du moment.")
+        Spacer(Modifier.height(18.dp))
+        OutlinedTextField(
+            value = recherche, onValueChange = { recherche = it }, modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Rechercher une réflexion…") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            singleLine = true, shape = RoundedCornerShape(14.dp)
         )
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            categories.forEach { nom ->
+                FilterChip(selected = categorie == nom, onClick = { categorie = nom }, label = { Text(nom) })
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("${resultats.size} réflexion(s)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        Spacer(Modifier.height(7.dp))
+        if (resultats.isEmpty()) TexteVide("Aucun résultat. Essaie un autre mot ou une autre catégorie.")
+        else resultats.forEach { CarteReflexion(it, it.texte in favoris, enregistrerFavori) }
+    }
+}
+
+@Composable
+private fun ListeReflexions(
+    titre: String,
+    sousTitre: String,
+    reflexions: List<Reflexion>,
+    favoris: Set<String>,
+    enregistrerFavori: (String) -> Unit
+) {
+    ConteneurPage {
+        EntetePage("Ta sélection", titre, sousTitre)
+        Spacer(Modifier.height(18.dp))
+        if (reflexions.isEmpty()) TexteVide("Tu n’as pas encore ajouté de favori. Enregistre une réflexion pour la retrouver ici.")
+        else reflexions.forEach { CarteReflexion(it, it.texte in favoris, enregistrerFavori) }
+    }
+}
+
+@Composable
+private fun CarteReflexion(reflexion: Reflexion, estFavori: Boolean, enregistrerFavori: (String) -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(reflexion.texte, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, lineHeight = 23.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(reflexion.source, color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(reflexion.auteur, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                }
+                IconButton(onClick = { enregistrerFavori(reflexion.texte) }) {
+                    Icon(if (estFavori) Icons.Default.Favorite else Icons.Default.Bookmark, contentDescription = "Ajouter ou retirer des favoris", tint = if (estFavori) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Journal(journal: String, enregistrerJournal: (String) -> Unit) {
+    var texte by remember(journal) { mutableStateOf(journal) }
+    var confirme by remember { mutableStateOf(false) }
+    ConteneurPage {
+        EntetePage("Prendre du recul", "Mon journal", "Note tes idées, tes objectifs et les décisions que tu veux suivre. Tes notes restent sur cet appareil.")
+        Spacer(Modifier.height(18.dp))
+        Card(shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("MES NOTES", color = MaterialTheme.colorScheme.secondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = texte, onValueChange = { texte = it; confirme = false },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 210.dp),
+                    placeholder = { Text("Qu’ai-je appris aujourd’hui ? Quelle action concrète vais-je entreprendre ?") },
+                    minLines = 8, shape = RoundedCornerShape(12.dp)
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { enregistrerJournal(texte); confirme = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Enregistrer mes notes")
+                }
+                if (confirme) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Notes enregistrées sur cet appareil.", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("Conseil : écris une action précise et réaliste plutôt qu’une liste trop longue de résolutions.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 19.sp)
+    }
+}
+
+@Composable
+private fun Profil(
+    themeChoisi: String,
+    choisirTheme: (String) -> Unit,
+    notificationsActives: Boolean,
+    heureNotification: Int,
+    minuteNotification: Int,
+    activerNotifications: () -> Unit,
+    desactiverNotifications: () -> Unit,
+    choisirHeureNotification: () -> Unit,
+    verifierMiseAJour: () -> Unit,
+    etatMiseAJour: String,
+    joursValides: Int
+) {
+    ConteneurPage {
+        EntetePage("Préférences", "Mon espace", "Personnalise l’application et retrouve tes paramètres.")
+        Spacer(Modifier.height(18.dp))
+        CarteParametres("Apparence") {
+            Text("Thème de l’application", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                listOf("systeme" to "Système", "clair" to "Clair", "sombre" to "Sombre").forEach { (valeur, libelle) ->
+                    FilterChip(selected = themeChoisi == valeur, onClick = { choisirTheme(valeur) }, label = { Text(libelle) })
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        CarteParametres("Rappel quotidien") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Réflexion du jour", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                    Text(if (notificationsActives) "Rappel à %02d h %02d".format(heureNotification, minuteNotification) else "Rappel désactivé", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                }
+                Switch(checked = notificationsActives, onCheckedChange = { if (it) activerNotifications() else desactiverNotifications() })
+            }
+            TextButton(onClick = choisirHeureNotification, enabled = notificationsActives) {
+                Text("Modifier l’heure")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        CarteParametres("Ton parcours") {
+            Text("$joursValides jour(s) de lecture validé(s)", color = MaterialTheme.colorScheme.primary, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            Text("Ce compteur suit les jours où tu appuies sur « Lu » sur la réflexion du jour.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 17.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        CarteParametres("Mises à jour") {
+            Text("Version actuelle : 1.2.0", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+            Button(onClick = verifierMiseAJour, modifier = Modifier.fillMaxWidth()) { Text("Vérifier les mises à jour") }
+            Text(etatMiseAJour, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        CarteParametres("À propos") {
+            Text("Objectif Richesse", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+            Text("Une application de réflexion et d’éducation financière. Les contenus sont éducatifs et ne constituent pas des conseils financiers personnalisés.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
+        }
+    }
+}
+
+@Composable
+private fun CarteParametres(titre: String, contenu: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+    ) {
+        Column(Modifier.padding(16.dp), content = contenu) {
+            Text(titre, color = MaterialTheme.colorScheme.secondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            Spacer(Modifier.height(12.dp))
+            contenu()
+        }
+    }
+}
+
+@Composable
+private fun TexteVide(message: String) {
+    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Text(message, modifier = Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
     }
 }

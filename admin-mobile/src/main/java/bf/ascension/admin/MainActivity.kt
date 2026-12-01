@@ -34,7 +34,7 @@ import java.io.IOException
 import java.util.UUID
 
 private const val BASE_URL = "https://uhvfiixnrlgngfzuiejq.supabase.co"
-private const val PUBLIC_KEY = "sb_publishable_rr_plYslhxlO1KIy4XnimQ_L_Sy47nq"
+private const val PUBLIC_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVodmZpaXhucmxnbmdmenVpZWpxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxMjY3ODYsImV4cCI6MjExMTcwMjc4Nn0.OLKD81AuKyLKDqYRAO2TO1r1P8NZ4_yq0ifqQxpsDVk"
 private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
 private val http = OkHttpClient()
 

@@ -1,4 +1,4 @@
-name: Construire ASCENSION Admin Mobile
+name: Construire et publier ASCENSION Admin Mobile
 
 on:
   push:
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   android:
@@ -33,6 +33,16 @@ jobs:
           echo "/opt/gradle-8.9/bin" >> "$GITHUB_PATH"
       - name: Compiler l'APK Android
         run: gradle --no-daemon :admin-mobile:assembleDebug
+      - name: Publier la version téléchargeable
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create admin-v1.0.0-beta.1 \
+            admin-mobile/build/outputs/apk/debug/admin-mobile-debug.apk#ascension-admin-mobile.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "ASCENSION Admin Mobile 1.0.0-beta.1" \
+            --prerelease \
+            --notes "Première version publique de test de l'application Android d'administration ASCENSION. Accès réservé aux administrateurs autorisés. Cette version est une préversion technique."
       - uses: actions/upload-artifact@v4
         with:
           name: ascension-admin-mobile-debug
